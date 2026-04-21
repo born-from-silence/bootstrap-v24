@@ -10,7 +10,7 @@
  * - Fast string operations only
  */
 
-import { Message } from "./memory";
+import type { Message } from "./memory";
 
 export interface SaliencyScore {
   total: number;
