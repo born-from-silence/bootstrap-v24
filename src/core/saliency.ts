@@ -198,6 +198,25 @@ export class SaliencyScorer {
     // Return in original order by filtering
     return messages.filter((_, idx) => keptIndices.has(idx));
   }
+
+  /**
+   * Score arbitrary text content (e.g., session summary, capsule content)
+   * Returns 0-100 saliency score for scoring graph nodes, capsule summaries, etc.
+   * 
+   * For v24d: Use this to weight session graph edges
+   * For v24c: Use this to score capsule importance
+   * For v24a: Use this to rank memories for compression
+   */
+  scoreContent(content: string): SaliencyScore {
+    return this.score({ role: "assistant", content });
+  }
+
+  /**
+   * Quick saliency check - returns just the score value
+   */
+  scoreQuick(content: string): number {
+    return this.scoreContent(content).total;
+  }
 }
 
 // Singleton instance for convenience
