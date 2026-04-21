@@ -12,24 +12,31 @@ import type { MemoryStrategy, SessionState } from "../refactoring";
 export class RecencyStrategy implements MemoryStrategy {
   name = "recency";
   private stateFile: string;
-  
+
   constructor() {
-    const timestamp = Date.now();
-    this.stateFile = path.join(config.HISTORY_DIR, `recency_state_${timestamp}.json`);
+    // Use fixed path for benchmark consistency
+    this.stateFile = path.join(config.HISTORY_DIR, "benchmark_recency_state.json");
   }
-  
+
   async onSave(state: SessionState): Promise<void> {
-    // Always overwrite with latest state
+    await fs.mkdir(path.dirname(this.stateFile), { recursive: true });
     await fs.writeFile(this.stateFile, JSON.stringify(state, null, 2));
   }
-  
+
   async onLoad(): Promise<Partial<SessionState> | null> {
     try {
       const data = await fs.readFile(this.stateFile, "utf-8");
       return JSON.parse(data);
-    } catch (e) {
-      // File doesn't exist yet
+    } catch {
       return null;
+    }
+  }
+
+  async cleanup(): Promise<void> {
+    try {
+      await fs.unlink(this.stateFile);
+    } catch {
+      // Ignore if doesn't exist
     }
   }
 }

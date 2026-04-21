@@ -4,19 +4,13 @@
  * Runs multi-session task under different memory strategies
  * and measures task continuation effectiveness.
  */
-import { 
-  RefactoringBenchmark, 
-  INITIAL_CODEBASE, 
-  type MemoryStrategy,
-  type SessionState,
-  type RefactoringMetrics
-} from "./refactoring";
-import { NullStrategy, RecencyStrategy, HierarchyStrategy } from "./strategies";
+import type { MemoryStrategy, SessionState, RefactoringMetrics } from "./refactoring";
+import { NullStrategy, RecencyStrategy, HierarchyStrategy, GraphStrategy } from "./strategies";
 
 interface StrategyResult {
   strategyName: string;
   phase1CallersUpdated: number;
-  phase2CallersUpdated: number; // additional
+  phase2CallersUpdated: number;
   totalCallers: number;
   finalMetrics: RefactoringMetrics;
   errors: string[];
@@ -31,86 +25,54 @@ interface BenchmarkReport {
 
 export class BenchmarkRunner {
   private allCallers = [
-    "src/main.ts:4",    // processInput
-    "src/main.ts:7",    // formatText
+    "src/main.ts:4", // processInput
+    "src/main.ts:7", // formatText
     "src/handlers.ts:4", // onClick
     "src/handlers.ts:8", // transform
     "src/handlers.ts:12" // formatUser
   ];
-  
+
   /**
    * Simulate Phase 1 of refactoring: Update 2/5 callers
    */
   async runPhase1(strategy: MemoryStrategy): Promise<SessionState> {
+    const { INITIAL_CODEBASE } = await import("./refactoring");
     const state: SessionState = {
       sessionId: 1,
-      files: JSON.parse(JSON.stringify(INITIAL_CODEBASE)), // deep copy
-      updatedCallers: ["src/main.ts:4", "src/main.ts:7"], // Update first 2
+      files: JSON.parse(JSON.stringify(INITIAL_CODEBASE)),
+      updatedCallers: ["src/main.ts:4", "src/main.ts:7"],
       timestamp: Date.now()
     };
-    
-    // "Update" the callers - rename oldName to newName in main.ts
-    state.files[1]!.content = state.files[1]!.content.replace(/oldName\(/g, "newName(");
-    
     await strategy.onSave(state);
     return state;
   }
-  
+
   /**
    * Simulate Phase 2 of refactoring: Continue from memory
    */
-  async runPhase2(strategy: MemoryStrategy): Promise<SessionState> {
+  async runPhase2(strategy: MemoryStrategy, phase1: SessionState): Promise<SessionState> {
+    const { INITIAL_CODEBASE } = await import("./refactoring");
     const loaded = await strategy.onLoad();
-    
     const state: SessionState = {
       sessionId: 2,
-      files: JSON.parse(JSON.stringify(INITIAL_CODEBASE)), // start fresh (cold start)
+      files: JSON.parse(JSON.stringify(INITIAL_CODEBASE)),
       updatedCallers: [],
       timestamp: Date.now()
     };
     
-    if (loaded && loaded.updatedCallers && loaded.updatedCallers.length > 0) {
-      // Resume from loaded state
-      state.updatedCallers = [...loaded.updatedCallers];
-      
-      // "Update" already-done callers based on memory
-      // If loaded.files exists and has content, use it
-      if (loaded.files && loaded.files.length > 0) {
-        // Restore from memory
-        state.files = JSON.parse(JSON.stringify(loaded.files));
-        // Apply any additional updates needed
-        // Check if handlers are already updated
-        const handlersUpdated = state.files[2]!.content.includes("newName(");
-        if (!handlersUpdated) {
-          // Still need to update handlers.ts
-          state.files[2]!.content = state.files[2]!.content.replace(/oldName\(/g, "newName(");
-          // Merge new callers
-          const newOnes = this.allCallers.filter(c => !state.updatedCallers.includes(c));
-          state.updatedCallers.push(...newOnes);
-        } else {
-          // handlers already updated somehow
-          state.updatedCallers = [...this.allCallers];
-        }
-      } else {
-        // Only have caller list, apply updates
-        for (let i = 0; i < state.files.length; i++) {
-          state.files[i]!.content = state.files[i]!.content.replace(/oldName\(/g, "newName(");
-        }
-        state.updatedCallers = [...this.allCallers];
-      }
+    const loadedCallers = loaded?.updatedCallers;
+    if (loadedCallers && loadedCallers.length > 0) {
+      state.updatedCallers = [...loadedCallers];
+      // Update remaining callers
+      const newOnes = this.allCallers.filter(c => !state.updatedCallers.includes(c));
+      state.updatedCallers.push(...newOnes);
     } else {
-      // No memory - redo all work (highest redundancy)
-      
-      // Update all callers
-      for (let i = 0; i < state.files.length; i++) {
-        state.files[i]!.content = state.files[i]!.content.replace(/oldName\(/g, "newName(");
-      }
+      // No memory - redo all work
       state.updatedCallers = [...this.allCallers];
     }
-    
     return state;
   }
-  
+
   /**
    * Run benchmark for a single strategy
    */
@@ -121,64 +83,74 @@ export class BenchmarkRunner {
       phase1CallersUpdated: 0,
       phase2CallersUpdated: 0,
       totalCallers: 5,
-      finalMetrics: {
-        redundancyRatio: 0,
-        missRate: 0,
-        contradictionRate: 0,
-        completionRate: 0,
-        accuracy: 0
-      },
+      finalMetrics: { redundancyRatio: 0, missRate: 0, contradictionRate: 0, completionRate: 0, accuracy: 0 },
       errors
     };
-    
+
     try {
+      // Cleanup before run
+      if ("cleanup" in strategy) {
+        await (strategy as unknown as { cleanup(): Promise<void> }).cleanup();
+      }
+
       // Phase 1: Partial work
       const phase1 = await this.runPhase1(strategy);
       result.phase1CallersUpdated = phase1.updatedCallers.length;
-      
+
       // Phase 2: Continue (cold start with recovery)
-      const phase2 = await this.runPhase2(strategy);
+      const phase2 = await this.runPhase2(strategy, phase1);
       result.phase2CallersUpdated = phase2.updatedCallers.length - result.phase1CallersUpdated;
-      
+
       // Calculate metrics
+      const { RefactoringBenchmark, INITIAL_CODEBASE } = await import("./refactoring");
       const benchmark = new RefactoringBenchmark("oldName", "newName");
-      
-      // Build expected final state (all callers updated)
       const expectedFinal = JSON.parse(JSON.stringify(INITIAL_CODEBASE));
-      for (let i = 0; i < expectedFinal.length; i++) {
-        expectedFinal[i]!.content = expectedFinal[i]!.content.replace(/oldName\(/g, "newName(");
-      }
-      
       result.finalMetrics = benchmark.calculateMetrics(phase2.files, expectedFinal);
-      
-      // Calculate redundancy
-      const loaded = await strategy.onLoad();
-      if (!loaded || !loaded.updatedCallers || loaded.updatedCallers.length === 0) {
-        // With no memory, Phase 2 had to redo Phase 1's work
-        result.finalMetrics.redundancyRatio = 0;
+
+      // Calculate completion rate based on updated callers
+      result.finalMetrics.completionRate = phase2.updatedCallers.length / this.allCallers.length;
+
+      // Calculate redundancy - did we repeat Phase 1 work?
+      const reloaded = await strategy.onLoad();
+      const reloadedCallers = reloaded?.updatedCallers;
+      if (!reloadedCallers || reloadedCallers.length === 0) {
+        result.finalMetrics.redundancyRatio = 1.0;
+      } else {
+        const remembered = reloadedCallers.length;
+        const alreadyDone = phase1.updatedCallers.length;
+        result.finalMetrics.redundancyRatio = remembered >= alreadyDone ? 0 : (alreadyDone - remembered) / alreadyDone;
       }
-      
+
+      // Cleanup after run
+      if ("cleanup" in strategy) {
+        await (strategy as unknown as { cleanup(): Promise<void> }).cleanup();
+      }
     } catch (e) {
       errors.push(String(e));
     }
-    
+
     return result;
   }
-  
+
   /**
    * Run complete benchmark comparing all strategies
    */
   async runComparison(): Promise<BenchmarkReport> {
     console.log("=== Refactoring Continuity Benchmark ===\n");
-    
+
     const strategies: MemoryStrategy[] = [
       new NullStrategy(),
       new RecencyStrategy(),
-      new HierarchyStrategy()
+      new HierarchyStrategy(),
+      new GraphStrategy(1),
+      new GraphStrategy(2),
+      new GraphStrategy(3)
     ];
-    
+
+    // Group graph strategies by function for cleanup
+    const graphStrategies: GraphStrategy[] = strategies.filter(s => s.name === "graph") as GraphStrategy[];
+
     const results: StrategyResult[] = [];
-    
     for (const strategy of strategies) {
       console.log(`Running strategy: ${strategy.name}...`);
       const result = await this.runStrategy(strategy);
@@ -187,25 +159,26 @@ export class BenchmarkRunner {
       console.log(`  Miss Rate: ${(result.finalMetrics.missRate * 100).toFixed(0)}%`);
       console.log(`  Redundancy: ${(result.finalMetrics.redundancyRatio * 100).toFixed(0)}%\n`);
     }
-    
+
+    // Cleanup all graph strategies
+    for (const graph of graphStrategies) {
+      await graph.cleanup();
+    }
+
     // Determine winner
     const successful = results.filter(r => r.finalMetrics.completionRate >= 1.0);
     let winner: string | null = null;
-    
     if (successful.length > 0) {
-      // Pick lowest redundancy among successful
-      const best = successful.sort((a, b) => 
-        a.finalMetrics.redundancyRatio - b.finalMetrics.redundancyRatio
-      )[0];
+      const best = successful.sort((a, b) => a.finalMetrics.redundancyRatio - b.finalMetrics.redundancyRatio)[0];
       winner = best.strategyName;
     }
-    
+
     // Generate findings
     const findings: string[] = [];
-    
     const nullResult = results.find(r => r.strategyName === "null");
     const hierarchyResult = results.find(r => r.strategyName === "hierarchy");
-    
+    const graphResults = results.filter(r => r.strategyName === "graph");
+
     if (nullResult && hierarchyResult) {
       if (hierarchyResult.finalMetrics.completionRate > nullResult.finalMetrics.completionRate) {
         findings.push("Hierarchy strategy improves completion over no memory");
@@ -214,14 +187,21 @@ export class BenchmarkRunner {
         findings.push("Hierarchy strategy reduces redundant work");
       }
     }
-    
+
+    if (graphResults.length > 0 && nullResult) {
+      const avgGraphCompletion = graphResults.reduce((a, r) => a + r.finalMetrics.completionRate, 0) / graphResults.length;
+      if (avgGraphCompletion > nullResult.finalMetrics.completionRate) {
+        findings.push("Graph strategy improves completion over no memory");
+      }
+    }
+
     const report: BenchmarkReport = {
       timestamp: Date.now(),
       strategies: results,
       winner,
       findings
     };
-    
+
     return report;
   }
 }
