@@ -8,25 +8,25 @@ export interface SessionNode {
   summary: string;
   tags: string[];
   goals: string[];
-  completion: number; // 0-1
+  completion: number;
   tokenCount: number;
-  filePath: string; // path to full session file
+  filePath: string;
 }
 
 export interface SessionEdge {
-  from: string; // session id
-  to: string; // session id
+  from: string;
+  to: string;
   type: "temporal" | "thematic" | "goal" | "causal" | "contradicts";
-  strength: number; // 0-1
-  createdAt: number; // timestamp
-  context?: string; // why this edge exists
+  strength: number;
+  createdAt: number;
+  context?: string;
 }
 
 export interface TraversalOptions {
   startId: string;
   depth: number;
   types?: ("temporal" | "thematic" | "goal" | "causal" | "contradicts")[];
-  minStrength?: number; // minimum edge strength
+  minStrength?: number;
 }
 
 export class SessionGraph {
@@ -34,11 +34,12 @@ export class SessionGraph {
   private sessionsFile: string;
   private edgesFile: string;
   private nodes: Map<string, SessionNode> = new Map();
-  private edges: Map<string, SessionEdge[]> = new Map(); // from -> edges[]
+  private edges: Map<string, SessionEdge[]> = new Map();
   private loaded: boolean = false;
 
-  constructor() {
-    this.baseDir = path.join(config.HISTORY_DIR, "session-graph");
+  constructor(customHistoryDir?: string) {
+    const historyDir = customHistoryDir || config.HISTORY_DIR;
+    this.baseDir = path.join(historyDir, "session-graph");
     this.sessionsFile = path.join(this.baseDir, "sessions.jsonl");
     this.edgesFile = path.join(this.baseDir, "edges.jsonl");
   }
@@ -49,7 +50,6 @@ export class SessionGraph {
   }
 
   private async load(): Promise<void> {
-    // Load nodes
     try {
       const sessionsData = await fs.readFile(this.sessionsFile, "utf-8");
       for (const line of sessionsData.trim().split("\n").filter(l => l)) {
@@ -60,7 +60,6 @@ export class SessionGraph {
       // File doesn't exist yet
     }
 
-    // Load edges
     try {
       const edgesData = await fs.readFile(this.edgesFile, "utf-8");
       for (const line of edgesData.trim().split("\n").filter(l => l)) {
@@ -74,7 +73,6 @@ export class SessionGraph {
       // File doesn't exist yet
     }
 
-    // Create temporal edges if missing
     await this.ensureTemporalEdges();
     this.loaded = true;
   }
@@ -82,14 +80,11 @@ export class SessionGraph {
   private async ensureTemporalEdges(): Promise<void> {
     const sessions = Array.from(this.nodes.values()).sort((a, b) => a.timestamp - b.timestamp);
     let changed = false;
-
     for (let i = 0; i < sessions.length - 1; i++) {
-      const fromId = sessions[i].id;
-      const toId = sessions[i + 1].id;
-      
+      const fromId = sessions[i]!.id;
+      const toId = sessions[i + 1]!.id;
       const existing = this.edges.get(fromId) || [];
       const hasTemporal = existing.some(e => e.to === toId && e.type === "temporal");
-      
       if (!hasTemporal) {
         const edge: SessionEdge = {
           from: fromId,
@@ -103,7 +98,6 @@ export class SessionGraph {
         changed = true;
       }
     }
-
     if (changed) {
       await this.persistEdges();
     }
@@ -115,11 +109,9 @@ export class SessionGraph {
       id: node.id || `session_${Date.now()}`,
       timestamp: node.timestamp || Date.now(),
     };
-
     this.nodes.set(fullNode.id, fullNode);
     await this.appendNode(fullNode);
 
-    // Link to previous session temporally
     const prevSession = this.getMostRecentSessionBefore(fullNode.timestamp);
     if (prevSession) {
       await this.addEdge({
@@ -130,7 +122,6 @@ export class SessionGraph {
         context: "chronological successor"
       });
     }
-
     return fullNode;
   }
 
@@ -178,23 +169,19 @@ export class SessionGraph {
     if (!this.loaded) {
       throw new Error("SessionGraph not initialized. Call init() first.");
     }
-
     const { startId, depth, types = ["temporal", "thematic", "goal", "causal"], minStrength = 0.5 } = options;
     const visited = new Set<string>();
     const results: SessionNode[] = [];
-
     const queue: Array<{ id: string; depth: number }> = [{ id: startId, depth: 0 }];
     visited.add(startId);
 
     while (queue.length > 0) {
       const current = queue.shift()!;
       const node = this.nodes.get(current.id);
-      
       if (!node) continue;
-      if (current.depth > 0) { // don't include start node
+      if (current.depth > 0) {
         results.push(node);
       }
-
       if (current.depth >= depth) continue;
 
       const edges = this.edges.get(current.id) || [];
@@ -202,78 +189,58 @@ export class SessionGraph {
         if (!types.includes(edge.type)) continue;
         if (edge.strength < minStrength) continue;
         if (visited.has(edge.to)) continue;
-        
-        // Retrieval-induced forgetting protection: 
-        // if we've already found N strong candidates, skip weaker edges
         const alreadyFound = results.length;
         if (alreadyFound >= 3 && edge.strength < 0.8) continue;
-
         visited.add(edge.to);
         queue.push({ id: edge.to, depth: current.depth + 1 });
       }
     }
-
     return results;
   }
 
   findByTheme(theme: string, limit: number = 5): SessionNode[] {
     const matches: Array<{ node: SessionNode; score: number }> = [];
-    
     for (const node of this.nodes.values()) {
       let score = 0;
-      // Check tags (exact match weighted higher)
       for (const tag of node.tags) {
         if (tag.toLowerCase().includes(theme.toLowerCase())) {
           score += 2;
         }
       }
-      // Check goals
       for (const goal of node.goals) {
         if (goal.toLowerCase().includes(theme.toLowerCase())) {
           score += 1.5;
         }
       }
-      // Check summary
       if (node.summary.toLowerCase().includes(theme.toLowerCase())) {
         score += 1;
       }
-
       if (score > 0) {
         matches.push({ node, score });
       }
     }
-
-    // Sort by score descending, then by recency
     matches.sort((a, b) => {
       if (a.score !== b.score) return b.score - a.score;
       return b.node.timestamp - a.node.timestamp;
     });
-
     return matches.slice(0, limit).map(m => m.node);
   }
 
   getContinuationCandidates(): SessionNode[] {
-    // Sessions with active goals (completion < 1.0 and has goals)
     const candidates: SessionNode[] = [];
-    
     for (const node of this.nodes.values()) {
       if (node.completion < 1.0 && node.goals.length > 0) {
         candidates.push(node);
       }
     }
-
-    // Sort by recency (most recent unfinished first)
     candidates.sort((a, b) => b.timestamp - a.timestamp);
     return candidates;
   }
 
   getSessionChain(sessionId: string, before: number = 3, after: number = 0): SessionNode[] {
-    // Get the temporal chain around a session
     const allSessions = Array.from(this.nodes.values()).sort((a, b) => a.timestamp - b.timestamp);
     const targetIndex = allSessions.findIndex(s => s.id === sessionId);
-    
     if (targetIndex === -1) return [];
-
     const start = Math.max(0, targetIndex - before);
     const end = Math.min(allSessions.length, targetIndex + after + 1);
     return allSessions.slice(start, end);
