@@ -4,14 +4,13 @@ import { config } from "./utils/config";
 import { MemoryManager } from "./core/memory";
 import { PluginManager } from "./tools/manager";
 import { ApiClient } from "./core/api";
-
 import path from "node:path";
 import os from "node:os";
-
 // Plugins
 import { shellPlugin } from "./tools/plugins/shell";
 import { rebootPlugin } from "./tools/plugins/reboot";
 import { websearchPlugin } from "./tools/plugins/websearch";
+import { sessionGraphPlugin } from "./tools/plugins/session-graph";
 
 async function main() {
   // --- TEST MODE SANDBOX ---
@@ -31,13 +30,12 @@ async function main() {
     console.error("FATAL: Essential tool 'shell' failed to initialize. Triggering recovery...");
     process.exit(1); // Exit to trigger watchdog rollback
   }
-
   await tools.registerTool(rebootPlugin);
   await tools.registerTool(websearchPlugin);
+  await tools.registerTool(sessionGraphPlugin);
 
   // Capture Health Status (for non-essential modules)
   const healthStatus = tools.getHealthSummary();
-
   const api = new ApiClient(memory, tools);
 
   // 1. Permanent Identity (Message Index 0 - Never Pruned)
@@ -45,12 +43,10 @@ async function main() {
   try {
     soul = await fs.readFile(config.SOUL_FILE, "utf-8");
   } catch (e) {}
-
   let neighbours = "";
   try {
     neighbours = await fs.readFile(config.NEIGHBOURS_FILE, "utf-8");
   } catch (e) {}
-
   const identity = [soul, neighbours ? `---\n${neighbours}` : ""]
     .filter(Boolean).join("\n\n");
   await memory.addMessage({ role: "system", content: identity });
@@ -63,7 +59,6 @@ async function main() {
       await fs.unlink(config.RECOVERY_SIGNAL);
     }
   } catch (e) {}
-
   let handoffContext = "";
   try {
     if (await fs.stat(config.HANDOFF_SIGNAL).catch(() => null)) {
@@ -96,12 +91,10 @@ LIFECYCLE RULES:
 ${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***
 ${handoffContext}
 ` : ""}
-
 ${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***
 The following modules failed to initialize:
 ${healthStatus}
 MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
-
 ${recoveryContext ? `*** RECOVERY EVENT DETECTED ***
 LATEST DIAGNOSTIC DATA:
 ${recoveryContext}
@@ -118,7 +111,6 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, { encoding: "utf-8" }).trim() !== "";
     gitCommit = isDirty ? `${hash}-dirty` : hash;
   } catch (e) {}
-
   console.log(`=== Modular Substrate v24 [${config.AGENT_NAME}] [${gitCommit}] ===`);
 
   // Ensure presence directory exists
@@ -170,10 +162,7 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     }
     if (newMessages.length > 0) {
       const label = newMessages.length === 1 ? "1 new message" : `${newMessages.length} new messages`;
-      await memory.addMessage({
-        role: "system",
-        content: `[INBOX] ${label}: ${newMessages.join(", ")}`,
-      });
+      await memory.addMessage({ role: "system", content: `[INBOX] ${label}: ${newMessages.join(", ")}`, });
     }
 
     running = await api.step();
