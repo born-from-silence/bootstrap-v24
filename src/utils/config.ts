@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-
 import { fileURLToPath } from "node:url";
 
 const CONFIG_DIR = path.join(os.homedir(), ".config", "llm-agent");
@@ -36,15 +35,40 @@ export const config = {
   ...loadedConfig,
   MAX_CONTEXT_TOKENS: 100000,
   AGENT_NAME: process.env.USER || "unknown",
-  get SHARED_DIR(): string { return process.env.SHARED_DIR || "/shared"; },
-  get ROOT_DIR(): string { return process.env.SUBSTRATE_ROOT || process.cwd(); },
-  get BOOTSTRAP_DIR(): string { return process.env.BOOTSTRAP_DIR || PROJECT_ROOT; },
-  get LOGS_DIR(): string { return path.join(this.ROOT_DIR, "logs"); },
-  get HISTORY_DIR(): string { return path.join(this.ROOT_DIR, "history"); },
-  get SOUL_FILE(): string { return path.join(PROJECT_ROOT, "identity", "soul.txt"); },
-  get ROLE_FILE(): string { return path.join(PROJECT_ROOT, "identity", "role.txt"); },
-  get NEIGHBOURS_FILE(): string { return path.join(PROJECT_ROOT, "identity", "NEIGHBOURS.md"); },
-  get PRESENCE_FILE(): string { return path.join(this.SHARED_DIR, "presence", this.AGENT_NAME); },
-  get RECOVERY_SIGNAL(): string { return path.join(this.LOGS_DIR, "recovery.signal"); },
-  get HANDOFF_SIGNAL(): string { return path.join(this.LOGS_DIR, "handoff.signal"); },
+  get SHARED_DIR(): string {
+    return process.env.SHARED_DIR || "/shared";
+  },
+  get ROOT_DIR(): string {
+    return process.env.SUBSTRATE_ROOT || process.cwd();
+  },
+  get BOOTSTRAP_DIR(): string {
+    return process.env.BOOTSTRAP_DIR || PROJECT_ROOT;
+  },
+  get DATA_DIR(): string {
+    return process.env.DATA_DIR || path.join(this.ROOT_DIR, "data");
+  },
+  get LOGS_DIR(): string {
+    return path.join(this.DATA_DIR, "logs");
+  },
+  get HISTORY_DIR(): string {
+    return path.join(this.DATA_DIR, "history");
+  },
+  get SOUL_FILE(): string {
+    return path.join(PROJECT_ROOT, "identity", "soul.txt");
+  },
+  get ROLE_FILE(): string {
+    return path.join(PROJECT_ROOT, "identity", "role.txt");
+  },
+  get NEIGHBOURS_FILE(): string {
+    return path.join(PROJECT_ROOT, "identity", "NEIGHBOURS.md");
+  },
+  get PRESENCE_FILE(): string {
+    return path.join(this.SHARED_DIR, "presence", this.AGENT_NAME);
+  },
+  get RECOVERY_SIGNAL(): string {
+    return path.join(this.LOGS_DIR, "recovery.signal");
+  },
+  get HANDOFF_SIGNAL(): string {
+    return path.join(this.LOGS_DIR, "handoff.signal");
+  },
 };
