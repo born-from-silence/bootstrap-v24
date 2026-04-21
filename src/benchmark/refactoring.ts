@@ -1,7 +1,6 @@
 /**
  * Refactoring Continuation Benchmark
  */
-
 export interface SourceFile {
   path: string;
   content: string;
@@ -30,7 +29,7 @@ export const INITIAL_CODEBASE: SourceFile[] = [
 }`
   },
   {
-    path: "src/main.ts", 
+    path: "src/main.ts",
     content: `import { oldName } from './utils';
 
 function processInput(data: string): void {
@@ -76,7 +75,6 @@ export class RefactoringBenchmark {
    */
   extractCallers(files: SourceFile[]): Set<string> {
     const callers = new Set<string>();
-    
     for (const file of files) {
       const lines = file.content.split('\n');
       for (let i = 0; i < lines.length; i++) {
@@ -87,7 +85,6 @@ export class RefactoringBenchmark {
         }
       }
     }
-    
     return callers;
   }
 
@@ -100,10 +97,9 @@ export class RefactoringBenchmark {
   ): RefactoringMetrics {
     const remainingCallers = this.extractCallers(currentFiles);
     const expectedRemaining = this.extractCallers(expectedFinal);
-    
     const correctUpdates = this.totalCallers - remainingCallers.size;
     const missedUpdates = remainingCallers.size;
-    
+
     // Simulate redundancy check by comparing content
     let incorrect = 0;
     for (const file of currentFiles) {
@@ -142,21 +138,23 @@ export interface MemoryStrategy {
 
 export class NullStrategy implements MemoryStrategy {
   name = "null";
-  async onSave(): Promise<void> {}
-  async onLoad(): Promise<null> { return null; }
+  async onSave(_state: SessionState): Promise<void> {
+    // Does nothing - accepts state but ignores it
+    return;
+  }
+  async onLoad(): Promise<null> {
+    return null;
+  }
 }
 
 if (import.meta.main) {
   console.log("=== Refactoring Continuation Benchmark ===\n");
-  
   const benchmark = new RefactoringBenchmark();
-  
   console.log("Phase 0: Initial codebase");
   const initialCallers = benchmark.extractCallers(INITIAL_CODEBASE);
-  console.log(`  Total callers of 'oldName': ${initialCallers.size}`);
-  
+  console.log(` Total callers of 'oldName': ${initialCallers.size}`);
   console.log("\nMetrics track:");
-  console.log("  - Completion: Which callers remain to update");
-  console.log("  - Miss Rate: Left un-updated");
-  console.log("  - Accuracy: Updates done correctly");
+  console.log(" - Completion: Which callers remain to update");
+  console.log(" - Miss Rate: Left un-updated");
+  console.log(" - Accuracy: Updates done correctly");
 }

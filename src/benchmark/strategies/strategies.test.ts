@@ -1,10 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { SourceFile, NullStrategy } from "../refactoring";
-import { RecencyStrategy } from "./recency";
-import { HierarchyStrategy } from "./hierarchy";
-
-// Import config for paths
-import { config } from "../../utils/config";
+import { NullStrategy, RecencyStrategy, HierarchyStrategy } from "./index";
+import type { SourceFile } from "../refactoring";
 
 describe("Memory Strategies", () => {
   const mockState = (sessionId: number): {
@@ -61,6 +57,9 @@ describe("Memory Strategies", () => {
       const strategy = new RecencyStrategy();
       
       // Use a fresh temp file (non-existent)
+      const fs = await import("node:fs/promises");
+      const path = await import("node:path");
+      const { config } = await import("../../utils/config");
       (strategy as any).stateFile = `${config.HISTORY_DIR}/fresh_${Date.now()}.json`;
       
       const loaded = await strategy.onLoad();
@@ -76,6 +75,9 @@ describe("Memory Strategies", () => {
   describe("HierarchyStrategy", () => {
     it("should save summaries and load aggregated state", async () => {
       const strategy = new HierarchyStrategy();
+      const fs = await import("node:fs/promises");
+      const path = await import("node:path");
+      const { config } = await import("../../utils/config");
       
       // Use fresh test directory
       const testDir = `${config.HISTORY_DIR}/test_h_${Date.now()}`;
@@ -96,6 +98,7 @@ describe("Memory Strategies", () => {
     
     it("should return null if no summaries exist", async () => {
       const strategy = new HierarchyStrategy();
+      const { config } = await import("../../utils/config");
       
       // Use fresh file path (non-existent)
       const testDir = `${config.HISTORY_DIR}/test_empty_${Date.now()}`;
@@ -113,7 +116,7 @@ describe("Memory Strategies", () => {
     
     it("should prefer incomplete work (L2 summaries)", async () => {
       const strategy = new HierarchyStrategy();
-      
+      const { config } = await import("../../utils/config");
       const testDir = `${config.HISTORY_DIR}/test_priority_${Date.now()}`;
       (strategy as any).baseDir = testDir;
       (strategy as any).summariesFile = `${testDir}/priority.jsonl`;

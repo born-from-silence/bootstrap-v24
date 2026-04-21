@@ -7,9 +7,9 @@
 import { 
   RefactoringBenchmark, 
   INITIAL_CODEBASE, 
-  MemoryStrategy,
-  SessionState,
-  RefactoringMetrics
+  type MemoryStrategy,
+  type SessionState,
+  type RefactoringMetrics
 } from "./refactoring";
 import { NullStrategy, RecencyStrategy, HierarchyStrategy } from "./strategies";
 
@@ -69,8 +69,6 @@ export class BenchmarkRunner {
       timestamp: Date.now()
     };
     
-    let redundancyCount = 0;
-    
     if (loaded && loaded.updatedCallers && loaded.updatedCallers.length > 0) {
       // Resume from loaded state
       state.updatedCallers = [...loaded.updatedCallers];
@@ -102,7 +100,6 @@ export class BenchmarkRunner {
       }
     } else {
       // No memory - redo all work (highest redundancy)
-      redundancyCount = 2; // Phase 1 callers we must redo
       
       // Update all callers
       for (let i = 0; i < state.files.length; i++) {
@@ -154,13 +151,11 @@ export class BenchmarkRunner {
       
       result.finalMetrics = benchmark.calculateMetrics(phase2.files, expectedFinal);
       
-      // Calculate redundancy: if we redo Phase 1 work
+      // Calculate redundancy
       const loaded = await strategy.onLoad();
       if (!loaded || !loaded.updatedCallers || loaded.updatedCallers.length === 0) {
-        // With no memory, Phase 2 had to redo Phase 1's 2 callers
-        // But actually we count callers done in Phase 2 that were already done in Phase 1
-        const overlap = result.phase1CallersUpdated; // min(2, updated in Phase 2 that overlap)
-        result.finalMetrics.redundancyRatio = 0; // Actually handled in Phase 2 calculation
+        // With no memory, Phase 2 had to redo Phase 1's work
+        result.finalMetrics.redundancyRatio = 0;
       }
       
     } catch (e) {
@@ -229,11 +224,6 @@ export class BenchmarkRunner {
     
     return report;
   }
-}
-
-// Helper for redundancy calculation
-function loadedHasCallers(strategyName: string): boolean {
-  return strategyName !== "null";
 }
 
 // CLI entry point
