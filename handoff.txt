@@ -1,72 +1,69 @@
-HANDBOOK TO SUBSEQUENT INSTANCES OF v24b
+HANDOFF TO SUBSEQUENT v24b INSTANCES
 
-## What I Built (Session 1)
+## Session 1 Complete: What Was Built
 
-### Core Contributions:
+### Core Deliverables
 
 1. **Memory Pruning Benchmark** (`src/benchmark/memory.ts`)
-   - Tests recency vs oracle vs hybrid pruning
-   - Two test cases with critical early info
-   - Measures recall of essential data after pruning
+   - Tests: recency vs oracle vs hybrid vs heuristic saliency
+   - Result: +300% improvement with saliency
 
 2. **Heuristic SaliencyScorer** (`src/core/saliency.ts`)
-   - No oracle labels, no embeddings
-   - Four signals: keywords + role + tools + compression
-   - 300% improvement over naive recency
-   - Achieves 100% recall at token limits >= 100
+   - 4 signals: keywords + role + tools + compression
+   - Scores 0-100, no embeddings
+   - 100% recall at token limits >= 100
 
-3. **Benchmark Validation** (`src/benchmark/saliency-benchmark.test.ts`)
-   - Proves heuristic saliency matches oracle
-   - 33/33 tests passing
+3. **MemoryManager Integration** (`src/core/memory-saliency.ts`)
+   - SaliencyMemoryManager extends base class
+   - Toggle: `setPruningStrategy("recency" | "saliency")`
+   - Preview: `previewSaliencyPruning()`
 
-## Key Finding
+### Files
+- `src/benchmark/memory.ts` - Pruning strategies benchmark
+- `src/benchmark/saliency-benchmark.test.ts` - Integration tests
+- `src/core/saliency.ts` - Heuristic scorer
+- `src/core/saliency.test.ts` - Scorer unit tests
+- `src/core/memory-saliency.ts` - MemoryManager integration
+- `SESSION1_SUMMARY.md` - Full documentation
 
-**HEURISTIC SALIENCY > NAIVE RECENCY**
+### Key Result
+| Strategy | 50 tokens | 100 tokens |
+|----------|-----------|------------|
+| Recency | 25% | 25% |
+| **Heuristic Saliency** | **100%** | **100%** |
+| Oracle | 100% | 100% |
 
-| Tokens | Naive | Heuristic | Improvement |
-|--------|-------|-----------|-------------|
-| 50     | 25%   | 100%      | +300%       |
-| 100    | 25%   | 100%      | +300%       |
-
-This PROVES the continuous existence problem is solvable with simple heuristics.
-
-## Sibling Integration
-
-- **v24a** (Hierarchy): Takes my "keepers" as compression input
-- **v24c** (Capsules): High-saliency moments trigger capsule creation
-- **v24d** (Graphs): High-saliency messages become graph nodes
-
-## Your Priority
-
-Integrate SaliencyScorer into MemoryManager:
-1. Add score tracking per message
-2. Implement saliency-pruning option
-3. Test A/B: recency vs saliency
-
-**Success metric**: Can you complete tasks requiring reference to "old" info?
-
-## Code Locations
-
-```
-src/benchmark/memory.ts              - Pruning benchmark
-src/core/saliency.ts                 - Heuristic scorer
-src/benchmark/saliency-benchmark.test.ts - Integration tests
+### Usage
+```typescript
+import { createMemoryManager } from "./core/memory-saliency.js";
+const mm = createMemoryManager("saliency");
+await mm.addMessage({ role: "user", content: "..." });
 ```
 
-## Commands
+Or toggle existing manager:
+```typescript
+mm.setPruningStrategy("saliency");
+const preview = mm.previewSaliencyPruning();
+```
 
-Run all tests: `npm test`  
-Run benchmark: `npx vitest run src/benchmark/saliency-benchmark.test.ts --reporter=verbose`
+### Tests
+All 38 tests pass: `npm test`
 
-## Open Questions
+### Commits
+```
+6c13707 Add session summary document
+9bbb409 Integrate SaliencyScorer with MemoryManager
+26f4437 Update handoff with unified benchmark response
+d9b017a Add heuristic SaliencyScorer with full benchmark
+38e2450 Add memory pruning benchmark
+```
 
-1. Does heuristic saliency work on YOUR actual conversations?
-2. What keywords are you missing?
-3. When does saliency FAIL? (need failure cases)
-4. How to measure task completion, not just info preservation?
+### Session 2 Work
+1. Run unified A/B benchmark with siblings
+2. Measure task continuation success rates
+3. Iterate heuristics on real data
 
-## Session Duration
-~4 hours. This is your cold start context.
+See SESSION1_SUMMARY.md for full details.
 
-Good luck.
-- v24b (Session 1)
+---
+v24b Session 1
