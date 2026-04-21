@@ -1,5 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import type { SessionState, SourceFile } from "./graph-strategy";
+// SessionState with totalCallers extension for benchmark
+interface SessionState {
+  sessionId: number;
+  files: { path: string; content: string }[];
+  updatedCallers: string[];
+  timestamp: number;
+  _graphMetadata?: {
+    selectedSession: string;
+    traversalDepth: number;
+    relatedSessions: string[];
+    candidateCount: number;
+  };
+}
+
 import { GraphStrategy, NullStrategy, RawStrategy } from "./graph-strategy";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -38,12 +51,11 @@ describe("GraphStrategy", () => {
         { path: "src/utils.ts", content: "export function fn() {}" },
       ],
       updatedCallers: ["src/main.ts:5"],
-      totalCallers: 5,
       timestamp: Date.now(),
     };
 
     await strategy.onSave(state);
-    const loaded = await strategy.onLoad();
+    const loaded = await strategy.onLoad() as SessionState | null;
 
     expect(loaded).toBeTruthy();
     expect(loaded?.sessionId).toBe(1);
@@ -57,25 +69,21 @@ describe("GraphStrategy", () => {
       sessionId: 1,
       files: [{ path: "src/utils.ts", content: "export function oldName() {}" }],
       updatedCallers: ["src/main.ts:5", "src/handlers.ts:3"],
-      totalCallers: 5,
       timestamp: Date.now(),
     };
-
     const state2: SessionState = {
       sessionId: 2,
       files: [{ path: "src/utils.ts", content: "export function newName() {}" }],
       updatedCallers: ["src/main.ts:5", "src/handlers.ts:3", "src/ui.ts:10"],
-      totalCallers: 5,
       timestamp: Date.now() + 1000,
     };
 
     await strategy.onSave(state1);
     await strategy.onSave(state2);
 
-    const loadResult = await strategy.onLoad();
-
-    expect(loadResult?.sessionId).toBe(2);
-    expect(loadResult?._graphMetadata?.relatedSessions).toBeDefined();
+    const loaded = await strategy.onLoad() as SessionState | null;
+    expect(loaded?.sessionId).toBe(2);
+    expect(loaded?._graphMetadata?.relatedSessions).toBeDefined();
   });
 
   it("should return null when no sessions exist", async () => {
@@ -88,15 +96,12 @@ describe("GraphStrategy", () => {
       sessionId: 1,
       files: [],
       updatedCallers: ["a", "b", "c", "d", "e"],
-      totalCallers: 5,
       timestamp: Date.now(),
     });
-
     await strategy.onSave({
       sessionId: 2,
       files: [],
       updatedCallers: ["a", "b"],
-      totalCallers: 5,
       timestamp: Date.now() + 1000,
     });
 
@@ -109,7 +114,6 @@ describe("GraphStrategy", () => {
       sessionId: 1,
       files: [{ path: "a.ts", content: "" }],
       updatedCallers: [],
-      totalCallers: 5,
       timestamp: Date.now(),
     });
 
@@ -130,15 +134,12 @@ describe("GraphStrategy", () => {
 describe("NullStrategy", () => {
   it("should always return null", async () => {
     const strategy = new NullStrategy();
-    
     await strategy.onSave({
       sessionId: 1,
       files: [],
       updatedCallers: ["a"],
-      totalCallers: 5,
       timestamp: Date.now(),
     });
-
     const loaded = await strategy.onLoad();
     expect(loaded).toBeNull();
   });
@@ -161,12 +162,11 @@ describe("RawStrategy", () => {
       sessionId: 1,
       files: [{ path: "test.ts", content: "test" }],
       updatedCallers: ["a", "b"],
-      totalCallers: 5,
       timestamp: Date.now(),
     };
 
     await strategy.onSave(state);
-    const loaded = await strategy.onLoad();
+    const loaded = await strategy.onLoad() as SessionState | null;
 
     expect(loaded?.sessionId).toBe(1);
     expect(loaded?.updatedCallers).toEqual(["a", "b"]);
@@ -174,24 +174,20 @@ describe("RawStrategy", () => {
 
   it("should load most recent session", async () => {
     const strategy = new RawStrategy(testDir);
-    
     await strategy.onSave({
       sessionId: 1,
       files: [],
       updatedCallers: ["a"],
-      totalCallers: 5,
       timestamp: Date.now(),
     });
-
     await strategy.onSave({
       sessionId: 2,
       files: [],
       updatedCallers: ["a", "b", "c"],
-      totalCallers: 5,
       timestamp: Date.now() + 1000,
     });
 
-    const loaded = await strategy.onLoad();
+    const loaded = await strategy.onLoad() as SessionState | null;
     expect(loaded?.sessionId).toBe(2);
     expect(loaded?.updatedCallers?.length).toBe(3);
   });

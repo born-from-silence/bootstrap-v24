@@ -4,14 +4,14 @@
  * This implements the "graph" condition in the unified benchmark.
  * Key innovation: Semantic edge weighting based on session metadata correlation.
  */
-
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionGraph } from "../core/session-graph";
 import type { SessionNode } from "../core/session-graph";
 import { config } from "../utils/config";
 
-// Types from refactoring benchmark
+// Types for refactoring benchmark
+// NOTE: These mirror v24a's definitions to ensure compatibility
 export interface SourceFile {
   path: string;
   content: string;
@@ -21,8 +21,8 @@ export interface SessionState {
   sessionId: number;
   files: SourceFile[];
   updatedCallers: string[];
-  totalCallers: number;
   timestamp: number;
+  // Optional graph metadata for benchmark analysis
   _graphMetadata?: {
     selectedSession: string;
     traversalDepth: number;
@@ -37,11 +37,11 @@ export interface MemoryStrategy {
   onLoad(): Promise<Partial<SessionState> | null>;
 }
 
+// Constants for benchmark
+const TOTAL_CALLERS = 5;
+
 /**
  * Calculate semantic edge weight based on session metadata correlation
- * 
- * This is the key innovation: edges aren't arbitrary, they're computed
- * from actual session content relationships.
  */
 function computeSemanticEdgeWeight(
   source: SessionNode,
@@ -49,29 +49,29 @@ function computeSemanticEdgeWeight(
   edgeType: "temporal" | "thematic" | "goal" | "causal"
 ): number {
   let weight = 0;
-  
+
   // Tag overlap (Jaccard)
   const sourceTags = new Set(source.tags.map(t => t.toLowerCase()));
   const targetTags = new Set(target.tags.map(t => t.toLowerCase()));
   const intersection = new Set([...sourceTags].filter(x => targetTags.has(x)));
   const union = new Set([...sourceTags, ...targetTags]);
   const tagOverlap = intersection.size / Math.max(union.size, 1);
-  
+
   // Goal overlap (Jaccard)
   const sourceGoals = new Set(source.goals.map(g => g.toLowerCase()));
   const targetGoals = new Set(target.goals.map(g => g.toLowerCase()));
   const goalIntersection = new Set([...sourceGoals].filter(x => targetGoals.has(x)));
   const goalUnion = new Set([...sourceGoals, ...targetGoals]);
   const goalOverlap = goalIntersection.size / Math.max(goalUnion.size, 1);
-  
+
   // Completion continuity
   const completionDelta = target.completion - source.completion;
   const continuationBonus = completionDelta > 0 ? 0.3 : 0;
-  
+
   // Temporal decay (24-hour half-life)
   const hourDelta = (target.timestamp - source.timestamp) / (1000 * 60 * 60);
   const temporalDecay = Math.exp(-hourDelta / 24);
-  
+
   switch (edgeType) {
     case "temporal":
       weight = (tagOverlap * 0.4) + (temporalDecay * 0.6);
@@ -86,7 +86,7 @@ function computeSemanticEdgeWeight(
       weight = completionDelta > 0 ? 0.5 + completionDelta * 0.5 : 0;
       break;
   }
-  
+
   return Math.min(1, Math.max(0.1, weight));
 }
 
@@ -98,55 +98,55 @@ export class GraphStrategy implements MemoryStrategy {
   private graph: SessionGraph;
   private strategyDir: string;
   private readonly traversalDepth: number;
-  
+
   constructor(traversalDepth: number = 2, customHistoryDir?: string) {
     this.traversalDepth = traversalDepth;
     this.graph = new SessionGraph(customHistoryDir);
     this.strategyDir = path.join(customHistoryDir || config.HISTORY_DIR, "graph-strategy");
   }
-  
+
   async init(): Promise<void> {
     await fs.mkdir(this.strategyDir, { recursive: true });
     await this.graph.init();
   }
-  
+
   async onSave(state: SessionState): Promise<void> {
     const sessionId = `refactor_${state.sessionId}`;
     const statePath = path.join(this.strategyDir, `${sessionId}.json`);
     
     // Save full state
     await fs.writeFile(statePath, JSON.stringify(state, null, 2));
-    
+
     // Create session node with derived metadata
     const node: Omit<SessionNode, "id" | "timestamp"> = {
-      summary: `Refactoring session ${state.sessionId}: updated ${state.updatedCallers.length}/${state.totalCallers} callers`,
+      summary: `Refactoring session ${state.sessionId}: updated ${state.updatedCallers.length}/${TOTAL_CALLERS} callers`,
       tags: [
         "refactoring",
         "rename",
         `session_${state.sessionId}`,
-        ...state.updatedCallers.map(c => `caller_${c.replace(/[^a-zA-Z0-9]/g, "_")}`)
+        ...state.updatedCallers.map((c: string) => `caller_${c.replace(/[^a-zA-Z0-9]/g, "_")}`)
       ],
-      goals: ["complete refactoring", `update_${state.totalCallers}_callers`],
-      completion: state.updatedCallers.length / state.totalCallers,
+      goals: ["complete refactoring", `update_${TOTAL_CALLERS}_callers`],
+      completion: state.updatedCallers.length / TOTAL_CALLERS,
       tokenCount: JSON.stringify(state.files).length / 4,
       filePath: statePath
     };
-    
+
     const fullNode = await this.graph.addSession(node);
-    await this.addSemanticEdges(fullNode);
+    if (fullNode) {
+      await this.addSemanticEdges(fullNode);
+    }
   }
-  
+
   private async addSemanticEdges(newNode: SessionNode): Promise<void> {
     const allSessions = this.graph.getAllSessions();
-    
     for (const existing of allSessions) {
       if (existing.id === newNode.id) continue;
-      
-      // Tag overlap
+
+      // Tag overlap -> thematic edge
       const newTags = new Set(newNode.tags);
       const existingTags = new Set(existing.tags);
       const sharedTags = [...newTags].filter(t => existingTags.has(t));
-      
       if (sharedTags.length > 0) {
         const weight = computeSemanticEdgeWeight(existing, newNode, "thematic");
         await this.graph.addEdge({
@@ -157,12 +157,11 @@ export class GraphStrategy implements MemoryStrategy {
           context: `Shared tags: ${sharedTags.join(", ")}`
         });
       }
-      
-      // Goal overlap
+
+      // Goal overlap -> goal edge
       const newGoals = new Set(newNode.goals);
       const existingGoals = new Set(existing.goals);
       const sharedGoals = [...newGoals].filter(g => existingGoals.has(g));
-      
       if (sharedGoals.length > 0) {
         const weight = computeSemanticEdgeWeight(existing, newNode, "goal");
         await this.graph.addEdge({
@@ -173,8 +172,8 @@ export class GraphStrategy implements MemoryStrategy {
           context: `Shared goal: ${sharedGoals[0]}`
         });
       }
-      
-      // Causal edge
+
+      // Causal edge (task continuation)
       if (newNode.completion > existing.completion && sharedGoals.length > 0) {
         const weight = computeSemanticEdgeWeight(existing, newNode, "causal");
         await this.graph.addEdge({
@@ -187,34 +186,37 @@ export class GraphStrategy implements MemoryStrategy {
       }
     }
   }
-  
+
   async onLoad(): Promise<Partial<SessionState> | null> {
-    const candidates = this.graph.getContinuationCandidates();
+    await this.graph.init();
+    let candidates = this.graph.getContinuationCandidates();
     
     if (candidates.length === 0) {
       const allSessions = this.graph.getAllSessions();
       if (allSessions.length === 0) return null;
-      candidates.push(allSessions[0]);
+      candidates = [allSessions[0]!];
     }
+
+    if (candidates.length === 0 || !candidates[0]) return null;
     
-    const bestCandidate = candidates[0];
+    const bestCandidate = candidates[0]!;
     const relatedSessions = this.graph.traverse({
       startId: bestCandidate.id,
       depth: this.traversalDepth,
       types: ["temporal", "thematic", "goal"],
       minStrength: 0.3
     });
-    
-    const targetSession = relatedSessions.length > 0 
-      ? relatedSessions[0]
+
+    const targetSession = relatedSessions.length > 0 && relatedSessions[0] 
+      ? relatedSessions[0] 
       : bestCandidate;
-    
+
     if (!targetSession?.filePath) return null;
-    
+
     try {
       const data = await fs.readFile(targetSession.filePath, "utf-8");
-      const parsed = JSON.parse(data);
-      
+      const parsed: SessionState = JSON.parse(data);
+      // Return with metadata for analysis
       return {
         ...parsed,
         _graphMetadata: {
@@ -229,7 +231,7 @@ export class GraphStrategy implements MemoryStrategy {
       return null;
     }
   }
-  
+
   getStats(): { nodes: number; edges: number; avgWeight: number } {
     const stats = this.graph.getStats();
     return { ...stats, avgWeight: 0 };
@@ -242,7 +244,9 @@ export class GraphStrategy implements MemoryStrategy {
 export class NullStrategy implements MemoryStrategy {
   name = "none";
   async onSave(_state: SessionState): Promise<void> {}
-  async onLoad(): Promise<null> { return null; }
+  async onLoad(): Promise<null> {
+    return null;
+  }
 }
 
 /**
@@ -251,29 +255,28 @@ export class NullStrategy implements MemoryStrategy {
 export class RawStrategy implements MemoryStrategy {
   name = "raw_log";
   private strategyDir: string;
-  
+
   constructor(customHistoryDir?: string) {
     this.strategyDir = path.join(customHistoryDir || config.HISTORY_DIR, "raw-strategy");
   }
-  
+
   async onSave(state: SessionState): Promise<void> {
     const statePath = path.join(this.strategyDir, `session_${state.sessionId}.json`);
     await fs.mkdir(this.strategyDir, { recursive: true });
     await fs.writeFile(statePath, JSON.stringify(state, null, 2));
   }
-  
+
   async onLoad(): Promise<Partial<SessionState> | null> {
     try {
       const files = await fs.readdir(this.strategyDir);
       if (files.length === 0) return null;
-      
+
       const latest = files
         .filter(f => f.endsWith('.json'))
         .sort()
         .pop();
-      
       if (!latest) return null;
-      
+
       const data = await fs.readFile(path.join(this.strategyDir, latest), "utf-8");
       return JSON.parse(data);
     } catch (e) {
