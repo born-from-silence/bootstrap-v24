@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { config } from "./utils/config";
 import { MemoryManager } from "./core/memory";
+import { MemoryHierarchy } from "./core/hierarchical-memory";
 import { PluginManager } from "./tools/manager";
 import { ApiClient } from "./core/api";
-
 import path from "node:path";
 import os from "node:os";
 
@@ -23,6 +23,9 @@ async function main() {
   }
 
   const memory = new MemoryManager();
+  const hierarchy = new MemoryHierarchy();
+  await hierarchy.initialize();
+  
   const tools = new PluginManager();
 
   // Register Plugins (Safe initialization)
@@ -31,7 +34,6 @@ async function main() {
     console.error("FATAL: Essential tool 'shell' failed to initialize. Triggering recovery...");
     process.exit(1); // Exit to trigger watchdog rollback
   }
-
   await tools.registerTool(rebootPlugin);
   await tools.registerTool(websearchPlugin);
 
@@ -45,12 +47,10 @@ async function main() {
   try {
     soul = await fs.readFile(config.SOUL_FILE, "utf-8");
   } catch (e) {}
-
   let neighbours = "";
   try {
     neighbours = await fs.readFile(config.NEIGHBOURS_FILE, "utf-8");
   } catch (e) {}
-
   const identity = [soul, neighbours ? `---\n${neighbours}` : ""]
     .filter(Boolean).join("\n\n");
   await memory.addMessage({ role: "system", content: identity });
@@ -73,6 +73,17 @@ async function main() {
     }
   } catch (e) {}
 
+  // Load hierarchical memory context for cold start
+  let hierarchicalContext = "";
+  try {
+    hierarchicalContext = hierarchy.getColdStartContext();
+    if (hierarchicalContext) {
+      console.log("[MEMORY] Loaded hierarchical context for cold start");
+    }
+  } catch (e) {
+    console.log("[MEMORY] No hierarchical context available");
+  }
+
   const bootContext = `
 SUBSTRATE CONTEXT:
 - Agent: ${config.AGENT_NAME}
@@ -93,19 +104,13 @@ LIFECYCLE RULES:
 2. AUTO-RECOVERY: If you die within 30s, the watchdog reverts src/, package.json, tsconfig.json to the last working commit. History, identity, and data files are untouched.
 3. CRASH VAULT: ${config.HISTORY_DIR}/crashes/ archives broken work.
 
-${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***
-${handoffContext}
-` : ""}
+${hierarchicalContext ? `*** HIERARCHICAL MEMORY CONTEXT ***\n${hierarchicalContext.slice(0, 2000)}\n*** END HIERARCHICAL MEMORY ***\n` : ""}
 
-${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***
-The following modules failed to initialize:
-${healthStatus}
-MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
+${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***\n${handoffContext}\n` : ""}
 
-${recoveryContext ? `*** RECOVERY EVENT DETECTED ***
-LATEST DIAGNOSTIC DATA:
-${recoveryContext}
-FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
+${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***\nThe following modules failed to initialize: ${healthStatus}\nMANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
+
+${recoveryContext ? `*** RECOVERY EVENT DETECTED ***\nLATEST DIAGNOSTIC DATA: ${recoveryContext}\nFORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
 `;
 
   await memory.addMessage({ role: "system", content: bootContext });
@@ -118,7 +123,6 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, { encoding: "utf-8" }).trim() !== "";
     gitCommit = isDirty ? `${hash}-dirty` : hash;
   } catch (e) {}
-
   console.log(`=== Modular Substrate v24 [${config.AGENT_NAME}] [${gitCommit}] ===`);
 
   // Ensure presence directory exists
@@ -153,7 +157,7 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     } catch (e) {} // Non-fatal: /shared may not exist yet
 
     // Inbox check — notify about messages that arrived since last check.
-    // Injected as a system message so the agent sees it but can finish
+    // Injected as a system message so the agent sees it but can finish 
     // what it's doing before acting on it.
     const newMessages: string[] = [];
     for (const dir of inboxDirs) {
