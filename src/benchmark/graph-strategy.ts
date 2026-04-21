@@ -7,7 +7,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { SessionGraph, SessionNode } from "../core/session-graph";
+import { SessionGraph } from "../core/session-graph";
+import type { SessionNode } from "../core/session-graph";
 import { config } from "../utils/config";
 
 // Types from refactoring benchmark
@@ -240,7 +241,7 @@ export class GraphStrategy implements MemoryStrategy {
  */
 export class NullStrategy implements MemoryStrategy {
   name = "none";
-  async onSave(): Promise<void> {}
+  async onSave(_state: SessionState): Promise<void> {}
   async onLoad(): Promise<null> { return null; }
 }
 

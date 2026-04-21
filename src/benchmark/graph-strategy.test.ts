@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import {
-  GraphStrategy,
-  NullStrategy,
-  RawStrategy,
-  SessionState,
-  SourceFile,
-} from "./graph-strategy";
+import type { SessionState, SourceFile } from "./graph-strategy";
+import { GraphStrategy, NullStrategy, RawStrategy } from "./graph-strategy";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
