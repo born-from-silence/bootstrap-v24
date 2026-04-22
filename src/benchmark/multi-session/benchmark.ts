@@ -1,15 +1,5 @@
 /**
  * Multi-Session Continuity Benchmark
- *
- * Tests memory strategies when multiple prior sessions exist
- * with different tasks. Expected behavior:
- * - Recency: picks most recent (often wrong)
- * - Saliency: picks most relevant (should be right)
- *
- * Scenario:
- * Session 1 (2 hours ago): "Refactor authentication" - completed
- * Session 2 (1 hour ago): "Add logging" - completed
- * Current: "Continue authentication refactoring" - should pick Session 1
  */
 
 import { SaliencyStrategy } from "../strategies/saliency";
@@ -40,40 +30,33 @@ interface MultiSessionReport {
 }
 
 export class MultiSessionBenchmark {
-  /** Create Session 1: Authentication (older, more relevant) */
   private createAuthSession(timestamp: number): SessionState {
     return {
       sessionId: 1,
       timestamp,
       files: [],
-      updatedCallers: ["src/auth.ts:1", "src/auth.ts:2"],
-      _metadata: {
-        goal: "refactor-authentication",
-        tags: ["auth", "refactor", "login"]
-      }
-    } as SessionState;
+      updatedCallers: ["src/auth.ts:1", "src/auth.ts:2"]
+    } as SessionState & { _metadata?: { goal?: string; tags?: string[] } };
   }
 
-  /** Create Session 2: Logging (newer, less relevant) */
   private createLoggingSession(timestamp: number): SessionState {
     return {
       sessionId: 2,
       timestamp,
       files: [],
-      updatedCallers: ["src/logger.ts:1"],
-      _metadata: {
-        goal: "add-logging",
-        tags: ["logging", "observability"]
-      }
-    } as SessionState;
+      updatedCallers: ["src/logger.ts:1"]
+    } as SessionState & { _metadata?: { goal?: string; tags?: string[] } };
   }
 
   async run(): Promise<MultiSessionReport> {
     const currentTask = "Continue authentication refactoring";
     const now = Date.now();
 
-    const authSession = this.createAuthSession(now - 7200000);
-    const loggingSession = this.createLoggingSession(now - 3600000);
+    const authSession = this.createAuthSession(now - 7200000) as SessionState & { _metadata: { goal: string; tags: string[] } };
+    authSession._metadata = { goal: "refactor-authentication", tags: ["auth", "refactor", "login"] };
+
+    const loggingSession = this.createLoggingSession(now - 3600000) as SessionState & { _metadata: { goal: string; tags: string[] } };
+    loggingSession._metadata = { goal: "add-logging", tags: ["logging", "observability"] };
 
     const priorSessions = [
       { id: "session-1", goal: "refactor-authentication", tags: ["auth", "refactor", "login"], age: "2 hours ago" },
@@ -105,7 +88,7 @@ export class MultiSessionBenchmark {
       const loaded = await strategy.onLoad();
       const details = await strategy.getLastRetrievalDetails();
 
-      const correct = details?.selectedGoal?.includes("auth") || false;
+      const correct = (details?.goals?.[0] ?? "").includes("auth") || false;
 
       return {
         strategyName: "saliency",
@@ -113,7 +96,7 @@ export class MultiSessionBenchmark {
         candidateCount: details?.candidateCount ?? 0,
         correctRetrieval: correct,
         relevanceScore: details?.relevanceScore ?? 0,
-        selectedGoal: details?.selectedGoal ?? "unknown"
+        selectedGoal: details?.goals?.[0] ?? "unknown"
       };
     } finally {
       await strategy.cleanup();
@@ -131,7 +114,7 @@ export class MultiSessionBenchmark {
       await strategy.onSave(loggingSession);
 
       const loaded = await strategy.onLoad();
-      const isLogging = loaded?.updatedCallers?.some(c => c.includes("logger"));
+      const isLogging = loaded?.updatedCallers?.some((c: string) => c.includes("logger"));
 
       return {
         strategyName: "recency",

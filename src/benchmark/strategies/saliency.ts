@@ -1,41 +1,10 @@
 /**
  * SaliencyStrategy - Relevance-based memory strategy
- * 
- * Multiple-session retrieval using heuristic scoring.
- * Unlike recency (most recent), selects most *relevant* session
- * based on goal/tag overlap and task keywords.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../../utils/config";
-import type { MemoryStrategy, SessionState } from "../refactoring";
-
-/**
- * Extended session state with metadata for relevance scoring
- */
-interface ExtendedSessionState extends SessionState {
-  _metadata?: {
-    goal?: string;
-    tags?: string[];
-    taskDescription?: string;
-  };
-}
-
-interface StoredSession {
-  id: string;
-  timestamp: number;
-  goal: string;
-  tags: string[];
-  updatedCallers: string[];
-}
-
-interface RetrievalDetails {
-  sourceId: string;
-  relevanceScore: number;
-  candidateCount: number;
-  tags: string[];
-  selectedGoal: string;
-}
+import type { MemoryStrategy, SessionState, RetrievalDetails } from "../refactoring";
 
 // Task-relevant keywords for scoring
 const RELEVANCE_KEYWORDS = new Set([
@@ -46,10 +15,14 @@ const RELEVANCE_KEYWORDS = new Set([
   "test", "verify", "validate"
 ]);
 
-/**
- * Score candidate session against current task description
- * Returns score 0-100 where higher = more relevant
- */
+interface StoredSession {
+  id: string;
+  timestamp: number;
+  goal: string;
+  tags: string[];
+  updatedCallers: string[];
+}
+
 function scoreRelevance(
   candidate: StoredSession,
   currentTask: string
@@ -68,7 +41,7 @@ function scoreRelevance(
   const taskKeywords = new Set(
     Array.from(RELEVANCE_KEYWORDS).filter(k => taskLower.includes(k))
   );
-  const tagOverlap = candidate.tags.filter(t => 
+  const tagOverlap = candidate.tags.filter(t =>
     taskKeywords.has(t.toLowerCase())
   ).length;
   score += Math.min(30, tagOverlap * 15);
@@ -78,7 +51,7 @@ function scoreRelevance(
   const recencyScore = 20 * Math.exp(-hoursAgo / 24);
   score += recencyScore;
 
-  return Math.min(100, Math.round(score));
+  return Math.min(100, Math.round(score)) / 100; // Normalize to 0-1
 }
 
 export class SaliencyStrategy implements MemoryStrategy {
@@ -91,22 +64,16 @@ export class SaliencyStrategy implements MemoryStrategy {
     this.strategyDir = path.join(config.HISTORY_DIR, "benchmark-saliency");
   }
 
-  /**
-   * Set the current task description for relevance scoring
-   * Call this before onLoad() to establish context
-   */
   setCurrentTask(taskDescription: string): void {
     this.currentTaskDescription = taskDescription;
   }
 
   async onSave(state: SessionState): Promise<void> {
-    // Infer metadata from session or use defaults
-    const extState = state as ExtendedSessionState;
     const session: StoredSession = {
       id: `session-${state.sessionId}`,
       timestamp: state.timestamp,
-      goal: extState._metadata?.goal || "refactoring-task",
-      tags: extState._metadata?.tags || ["refactor", "task"],
+      goal: (state as { _metadata?: { goal?: string } })._metadata?.goal || "refactoring-task",
+      tags: (state as { _metadata?: { tags?: string[] } })._metadata?.tags || ["refactor", "task"],
       updatedCallers: state.updatedCallers
     };
 
@@ -116,41 +83,34 @@ export class SaliencyStrategy implements MemoryStrategy {
   }
 
   async onLoad(): Promise<Partial<SessionState> | null> {
-    // Load all candidate sessions
     const candidates = await this.loadAllSessions();
-    
+
     if (candidates.length === 0) {
       this.lastRetrievalDetails = null;
       return null;
     }
 
-    // Score each candidate for relevance
     const taskDescription = this.currentTaskDescription || "refactoring-task";
     const scored = candidates.map(c => ({
       ...c,
       score: scoreRelevance(c, taskDescription)
     }));
 
-    // Sort by relevance score (highest first)
     scored.sort((a, b) => b.score - a.score);
     const best = scored[0]!;
 
-    // Record retrieval details for metrics
     this.lastRetrievalDetails = {
       sourceId: best.id,
       relevanceScore: best.score,
       candidateCount: candidates.length,
       tags: best.tags,
-      selectedGoal: best.goal
+      goals: [best.goal],
+      selectionMethod: "saliency-semantic"
     };
 
     return { updatedCallers: best.updatedCallers };
   }
 
-  /**
-   * Get details about the last retrieval operation
-   * This enables the benchmark to measure relevance correctness
-   */
   async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
     return this.lastRetrievalDetails;
   }
@@ -173,7 +133,7 @@ export class SaliencyStrategy implements MemoryStrategy {
     try {
       const files = await fs.readdir(this.strategyDir);
       const sessions: StoredSession[] = [];
-      
+
       for (const file of files) {
         if (file.startsWith("session-") && file.endsWith(".json")) {
           try {
@@ -187,7 +147,7 @@ export class SaliencyStrategy implements MemoryStrategy {
           }
         }
       }
-      
+
       return sessions;
     } catch {
       return [];
