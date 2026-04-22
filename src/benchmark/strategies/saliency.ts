@@ -1,5 +1,7 @@
 /**
  * SaliencyStrategy - Relevance-based memory strategy
+ * 
+ * Now with insight preservation for reasoning continuity.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,7 +14,8 @@ const RELEVANCE_KEYWORDS = new Set([
   "logging", "observability", "monitor",
   "fix", "bug", "error",
   "feature", "implement", "add",
-  "test", "verify", "validate"
+  "test", "verify", "validate",
+  "dead-end", "insight", "circular", "dependency"
 ]);
 
 interface StoredSession {
@@ -21,6 +24,7 @@ interface StoredSession {
   goal: string;
   tags: string[];
   updatedCallers: string[];
+  insights: string[];
 }
 
 function scoreRelevance(
@@ -29,6 +33,7 @@ function scoreRelevance(
 ): number {
   const taskLower = currentTask.toLowerCase();
   const goalLower = candidate.goal.toLowerCase();
+  
   let score = 0;
 
   // Goal overlap (highest weight)
@@ -41,10 +46,19 @@ function scoreRelevance(
   const taskKeywords = new Set(
     Array.from(RELEVANCE_KEYWORDS).filter(k => taskLower.includes(k))
   );
-  const tagOverlap = candidate.tags.filter(t =>
+  const tagOverlap = candidate.tags.filter(t => 
     taskKeywords.has(t.toLowerCase())
   ).length;
   score += Math.min(30, tagOverlap * 15);
+
+  // Insight relevance - if task mentions "insight" or "dead-end", 
+  // sessions with insights score higher
+  if (candidate.insights.length > 0) {
+    const taskHasInsightWords = /insight|dead.?end|dead.end|blocked|circular|exploration/.test(taskLower);
+    if (taskHasInsightWords) {
+      score += Math.min(40, candidate.insights.length * 20);
+    }
+  }
 
   // Recency bonus (decays over time, half-life of 24 hours)
   const hoursAgo = (Date.now() - candidate.timestamp) / (1000 * 60 * 60);
@@ -54,10 +68,19 @@ function scoreRelevance(
   return Math.min(100, Math.round(score)) / 100; // Normalize to 0-1
 }
 
+export interface SaliencySessionState extends SessionState {
+  _metadata?: {
+    goal?: string;
+    tags?: string[];
+    insights?: string[];
+  };
+}
+
 export class SaliencyStrategy implements MemoryStrategy {
   name = "saliency";
   private strategyDir: string;
   private lastRetrievalDetails: RetrievalDetails | null = null;
+  private lastRetrievedInsights: string[] | null = null;
   private currentTaskDescription: string = "";
 
   constructor() {
@@ -68,13 +91,23 @@ export class SaliencyStrategy implements MemoryStrategy {
     this.currentTaskDescription = taskDescription;
   }
 
+  /**
+   * Get insights from last retrieval
+   */
+  getLastRetrievedInsights(): string[] | null {
+    return this.lastRetrievedInsights;
+  }
+
   async onSave(state: SessionState): Promise<void> {
+    const metadata = (state as SaliencySessionState)._metadata || {};
+    
     const session: StoredSession = {
       id: `session-${state.sessionId}`,
       timestamp: state.timestamp,
-      goal: (state as { _metadata?: { goal?: string } })._metadata?.goal || "refactoring-task",
-      tags: (state as { _metadata?: { tags?: string[] } })._metadata?.tags || ["refactor", "task"],
-      updatedCallers: state.updatedCallers
+      goal: metadata.goal || "refactoring-task",
+      tags: metadata.tags || ["refactor", "task"],
+      updatedCallers: state.updatedCallers,
+      insights: metadata.insights || []
     };
 
     await fs.mkdir(this.strategyDir, { recursive: true });
@@ -84,9 +117,9 @@ export class SaliencyStrategy implements MemoryStrategy {
 
   async onLoad(): Promise<Partial<SessionState> | null> {
     const candidates = await this.loadAllSessions();
-
     if (candidates.length === 0) {
       this.lastRetrievalDetails = null;
+      this.lastRetrievedInsights = null;
       return null;
     }
 
@@ -95,10 +128,11 @@ export class SaliencyStrategy implements MemoryStrategy {
       ...c,
       score: scoreRelevance(c, taskDescription)
     }));
-
+    
     scored.sort((a, b) => b.score - a.score);
-    const best = scored[0]!;
 
+    const best = scored[0]!;
+    
     this.lastRetrievalDetails = {
       sourceId: best.id,
       relevanceScore: best.score,
@@ -108,7 +142,13 @@ export class SaliencyStrategy implements MemoryStrategy {
       selectionMethod: "saliency-semantic"
     };
 
-    return { updatedCallers: best.updatedCallers };
+    // Store insights separately so they're accessible
+    this.lastRetrievedInsights = best.insights;
+
+    // Return standard state - insights preserved in property
+    return { 
+      updatedCallers: best.updatedCallers
+    };
   }
 
   async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
@@ -117,6 +157,7 @@ export class SaliencyStrategy implements MemoryStrategy {
 
   async cleanup(): Promise<void> {
     this.lastRetrievalDetails = null;
+    this.lastRetrievedInsights = null;
     try {
       const files = await fs.readdir(this.strategyDir);
       for (const file of files) {
@@ -133,7 +174,7 @@ export class SaliencyStrategy implements MemoryStrategy {
     try {
       const files = await fs.readdir(this.strategyDir);
       const sessions: StoredSession[] = [];
-
+      
       for (const file of files) {
         if (file.startsWith("session-") && file.endsWith(".json")) {
           try {
@@ -147,7 +188,7 @@ export class SaliencyStrategy implements MemoryStrategy {
           }
         }
       }
-
+      
       return sessions;
     } catch {
       return [];
