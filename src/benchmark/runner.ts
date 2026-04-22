@@ -187,7 +187,7 @@ export class BenchmarkRunner {
     
     const nullResult = results.find(r => r.strategyName === "null");
     const hierarchyResult = results.find(r => r.strategyName === "hierarchy");
-    const graphResults = results.filter(r => r.name?.startsWith("graph"));
+    const graphResults = results.filter(r => r.strategyName.startsWith("graph"));
     const hybridResult = results.find(r => r.strategyName === "hybrid");
 
     if (nullResult && hierarchyResult) {

@@ -1,25 +1,33 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { HybridStrategy } from "./hybrid-strategy";
-import type { SessionState } from "../refactoring";
+import type { SessionState, SourceFile } from "../refactoring";
 
 describe("HybridStrategy", () => {
   let strategy: HybridStrategy;
 
-  const createState = (sessionId: number, updatedCount: number): SessionState => ({
-    sessionId,
-    files: {
-      "src/main.ts": `function processInput() {\n  return "oldName";\n}`,
-      "src/handlers.ts": `function onClick() {\n  const x = oldName();\n}`
-    },
-    updatedCallers: [
-      "src/main.ts:4",
-      "src/main.ts:7",
-      "src/handlers.ts:4",
-      "src/handlers.ts:8",
-      "src/handlers.ts:12"
-    ].slice(0, updatedCount),
-    timestamp: Date.now()
-  });
+  const createState = (sessionId: number, updatedCount: number): SessionState => {
+    const files: SourceFile[] = [
+      { path: "src/main.ts", content: `function processInput() {
+  return "oldName";
+}` },
+      { path: "src/handlers.ts", content: `function onClick() {
+  const x = oldName();
+}` }
+    ];
+
+    return {
+      sessionId,
+      files,
+      updatedCallers: [
+        "src/main.ts:4",
+        "src/main.ts:7",
+        "src/handlers.ts:4",
+        "src/handlers.ts:8",
+        "src/handlers.ts:12"
+      ].slice(0, updatedCount),
+      timestamp: Date.now()
+    };
+  };
 
   beforeEach(() => {
     strategy = new HybridStrategy();

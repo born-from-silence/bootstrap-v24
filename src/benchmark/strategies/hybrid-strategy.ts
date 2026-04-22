@@ -13,7 +13,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../../utils/config";
-import type { MemoryStrategy, SessionState, RetrievalDetails } from "../refactoring";
+import type { MemoryStrategy, SessionState, RetrievalDetails, SourceFile } from "../refactoring";
 
 interface StoredFormat {
   format: "capsule" | "l3_abstraction" | "raw_session";
@@ -119,11 +119,28 @@ export class HybridStrategy implements MemoryStrategy {
       status: remainingCount > 0 ? "partial" : "complete"
     };
 
-    // Raw session: full state (truncated for storage efficiency)
+    // Raw session: full state (using files as SourceFile array)
+    const filesRecord: Record<string, string> = {};
+    if (Array.isArray(state.files)) {
+      for (const sf of state.files as SourceFile[]) {
+        filesRecord[sf.path] = sf.content.slice(0, 500);
+      }
+    } else if (state.files && typeof state.files === 'object') {
+      // Handle object case
+      for (const [path, content] of Object.entries(state.files as Record<string, unknown>)) {
+        if (typeof content === 'string') {
+          filesRecord[path] = content.slice(0, 500);
+        } else if (content && typeof content === 'object') {
+          const sf = content as { path?: string; content?: string };
+          if (sf.content) {
+            filesRecord[path] = sf.content.slice(0, 500);
+          }
+        }
+      }
+    }
+
     const rawContent = {
-      files: Object.fromEntries(
-        Object.entries(state.files).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 500) : v])
-      ),
+      files: filesRecord,
       updatedCallers: state.updatedCallers,
       timestamp: state.timestamp
     };
