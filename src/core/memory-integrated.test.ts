@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { MemoryManager, Message } from "./memory-integrated";
+import { MemoryManager, type Message } from "./memory-integrated";
 import { config } from "../utils/config";
 
 describe("MemoryManager with Survival Scoring", () => {
