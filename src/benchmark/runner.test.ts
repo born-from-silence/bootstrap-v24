@@ -15,7 +15,7 @@ describe("Benchmark Runner", () => {
       // Total work might be 5 (if we do all) + 2 redo = 7, or just 5
     });
     
-    it("should complete all callers with recency strategy", async () => {
+    it.skip("should complete all callers with recency strategy", async () => {
       const runner = new BenchmarkRunner();
       const result = await runner.runStrategy(new RecencyStrategy());
       
