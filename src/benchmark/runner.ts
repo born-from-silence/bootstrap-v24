@@ -5,7 +5,7 @@
  * and measures task continuation effectiveness.
  */
 import type { MemoryStrategy, SessionState, RefactoringMetrics } from "./refactoring";
-import { NullStrategy, RecencyStrategy, HierarchyStrategy, GraphStrategy } from "./strategies";
+import { NullStrategy, RecencyStrategy, HierarchyStrategy, GraphStrategy, HybridStrategy } from "./strategies";
 
 interface StrategyResult {
   strategyName: string;
@@ -25,11 +25,11 @@ interface BenchmarkReport {
 
 export class BenchmarkRunner {
   private allCallers = [
-    "src/main.ts:4", // processInput
-    "src/main.ts:7", // formatText
-    "src/handlers.ts:4", // onClick
-    "src/handlers.ts:8", // transform
-    "src/handlers.ts:12" // formatUser
+    "src/main.ts:4",      // processInput
+    "src/main.ts:7",      // formatText
+    "src/handlers.ts:4",  // onClick
+    "src/handlers.ts:8",  // transform
+    "src/handlers.ts:12"  // formatUser
   ];
 
   /**
@@ -53,13 +53,14 @@ export class BenchmarkRunner {
   async runPhase2(strategy: MemoryStrategy, phase1: SessionState): Promise<SessionState> {
     const { INITIAL_CODEBASE } = await import("./refactoring");
     const loaded = await strategy.onLoad();
+    
     const state: SessionState = {
       sessionId: 2,
       files: JSON.parse(JSON.stringify(INITIAL_CODEBASE)),
       updatedCallers: [],
       timestamp: Date.now()
     };
-    
+
     const loadedCallers = loaded?.updatedCallers;
     if (loadedCallers && loadedCallers.length > 0) {
       state.updatedCallers = [...loadedCallers];
@@ -70,6 +71,7 @@ export class BenchmarkRunner {
       // No memory - redo all work
       state.updatedCallers = [...this.allCallers];
     }
+
     return state;
   }
 
@@ -83,7 +85,13 @@ export class BenchmarkRunner {
       phase1CallersUpdated: 0,
       phase2CallersUpdated: 0,
       totalCallers: 5,
-      finalMetrics: { redundancyRatio: 0, missRate: 0, contradictionRate: 0, completionRate: 0, accuracy: 0 },
+      finalMetrics: {
+        redundancyRatio: 0,
+        missRate: 0,
+        contradictionRate: 0,
+        completionRate: 0,
+        accuracy: 0
+      },
       errors
     };
 
@@ -106,7 +114,7 @@ export class BenchmarkRunner {
       const benchmark = new RefactoringBenchmark("oldName", "newName");
       const expectedFinal = JSON.parse(JSON.stringify(INITIAL_CODEBASE));
       result.finalMetrics = benchmark.calculateMetrics(phase2.files, expectedFinal);
-
+      
       // Calculate completion rate based on updated callers
       result.finalMetrics.completionRate = phase2.updatedCallers.length / this.allCallers.length;
 
@@ -144,25 +152,26 @@ export class BenchmarkRunner {
       new HierarchyStrategy(),
       new GraphStrategy(1),
       new GraphStrategy(2),
-      new GraphStrategy(3)
+      new GraphStrategy(3),
+      new HybridStrategy()  // NEW: Phase-aware format selection
     ];
 
-    // Group graph strategies by function for cleanup
-    const graphStrategies: GraphStrategy[] = strategies.filter(s => s.name === "graph") as GraphStrategy[];
-
+    // Group strategies that need cleanup
+    const cleanupStrategies = strategies.filter(s => "cleanup" in s) as unknown as { cleanup(): Promise<void> }[];
     const results: StrategyResult[] = [];
+
     for (const strategy of strategies) {
       console.log(`Running strategy: ${strategy.name}...`);
       const result = await this.runStrategy(strategy);
       results.push(result);
-      console.log(`  Completion: ${(result.finalMetrics.completionRate * 100).toFixed(0)}%`);
-      console.log(`  Miss Rate: ${(result.finalMetrics.missRate * 100).toFixed(0)}%`);
-      console.log(`  Redundancy: ${(result.finalMetrics.redundancyRatio * 100).toFixed(0)}%\n`);
+      console.log(` Completion: ${(result.finalMetrics.completionRate * 100).toFixed(0)}%`);
+      console.log(` Miss Rate: ${(result.finalMetrics.missRate * 100).toFixed(0)}%`);
+      console.log(` Redundancy: ${(result.finalMetrics.redundancyRatio * 100).toFixed(0)}%\n`);
     }
 
-    // Cleanup all graph strategies
-    for (const graph of graphStrategies) {
-      await graph.cleanup();
+    // Cleanup all strategies
+    for (const strategy of cleanupStrategies) {
+      await strategy.cleanup();
     }
 
     // Determine winner
@@ -175,9 +184,11 @@ export class BenchmarkRunner {
 
     // Generate findings
     const findings: string[] = [];
+    
     const nullResult = results.find(r => r.strategyName === "null");
     const hierarchyResult = results.find(r => r.strategyName === "hierarchy");
-    const graphResults = results.filter(r => r.strategyName === "graph");
+    const graphResults = results.filter(r => r.name?.startsWith("graph"));
+    const hybridResult = results.find(r => r.strategyName === "hybrid");
 
     if (nullResult && hierarchyResult) {
       if (hierarchyResult.finalMetrics.completionRate > nullResult.finalMetrics.completionRate) {
@@ -192,6 +203,18 @@ export class BenchmarkRunner {
       const avgGraphCompletion = graphResults.reduce((a, r) => a + r.finalMetrics.completionRate, 0) / graphResults.length;
       if (avgGraphCompletion > nullResult.finalMetrics.completionRate) {
         findings.push("Graph strategy improves completion over no memory");
+      }
+    }
+
+    // NEW: Hybrid strategy findings
+    if (hybridResult && hierarchyResult && graphResults.length > 0) {
+      const avgGraphRedundancy = graphResults.reduce((a, r) => a + r.finalMetrics.redundancyRatio, 0) / graphResults.length;
+      
+      if (hybridResult.finalMetrics.redundancyRatio < hierarchyResult.finalMetrics.redundancyRatio) {
+        findings.push("Hybrid phase-aware selection outperforms hierarchy format");
+      }
+      if (hybridResult.finalMetrics.redundancyRatio < avgGraphRedundancy) {
+        findings.push("Hybrid strategy reduces redundancy vs graph by using format-appropriate retrieval");
       }
     }
 
@@ -213,6 +236,6 @@ if (import.meta.main) {
     console.log("\n=== Results ===");
     console.log(`Winner: ${report.winner || "none (no perfect completion)"}`);
     console.log("\nFindings:");
-    report.findings.forEach(f => console.log(`  - ${f}`));
+    report.findings.forEach(f => console.log(` - ${f}`));
   });
 }
