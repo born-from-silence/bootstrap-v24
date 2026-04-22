@@ -10,6 +10,7 @@ export interface Message {
   content?: string | null;
   reasoning_content?: string | null;
   timestamp?: number;
+  tool_call_id?: string;
   category?: string;
   [key: string]: any;
 }

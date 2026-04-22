@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
+import type { Message } from "./survival-score";
 import { 
   SurvivalScorer, 
   DEFAULT_SURVIVAL_CONFIG, 
-  createSurvivalScorer,
-  Message
+  createSurvivalScorer
 } from "./survival-score";
 
 describe("Survival Score Framework", () => {
@@ -140,7 +140,6 @@ describe("Survival Score Framework", () => {
     it("should demonstrate survival score value over recency alone", () => {
       const now = Date.now();
       
-      // Old but valuable reasoning
       const oldReasoning: Message = {
         role: "assistant",
         content: "CRITICAL: The core insight is that continuous existence requires multi-dimensional scoring",
@@ -148,7 +147,6 @@ describe("Survival Score Framework", () => {
         reasoning_content: "This is the key architectural decision"
       };
       
-      // New but generic
       const newGeneric: Message = {
         role: "assistant",
         content: "Yes I can help with that",
@@ -174,7 +172,6 @@ describe("Survival Score Framework", () => {
       console.log(`  phase: ${genericScore.phaseRelevance.toFixed(3)}`);
       console.log(`  TOTAL: ${genericScore.total.toFixed(3)}`);
 
-      // Multi-dimensional scoring lets old reasoning compete
       expect(reasoningScore.total).toBeGreaterThanOrEqual(genericScore.total * 0.85);
     });
   });
