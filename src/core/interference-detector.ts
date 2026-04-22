@@ -138,6 +138,8 @@ export class InterferenceDetector {
     const affectedDomains: string[] = [];
     
     for (const recent of this.recentProfiles) {
+      // Skip self-comparison - message should not overlap with itself
+      if (recent.id === messageId) continue;
       const overlap = this.calculateOverlap(profile, recent.profile);
       if (overlap > maxOverlap) {
         maxOverlap = overlap;
