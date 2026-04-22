@@ -25,3 +25,6 @@ export * from "./scenarios";
 
 // Simulation engine
 export * from "./simulation";
+
+// Cross-task scenarios and strategies
+export * from "./cross-task";
