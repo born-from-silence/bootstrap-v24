@@ -14,7 +14,28 @@
  * Hypothesis: 3 categories achieve same retention as 8 with simpler detection.
  */
 
-import type { UtilizationDecayProvider, UtilizationRateData, MemoryEntry } from "../forgetting/unified-retention";
+// Local interface definitions (copied from v24d's unified-retention.ts)
+export interface UtilizationRateData {
+  retrievalCount: number;
+  applicationCount: number;
+  rate: number;
+  lastRetrieved: number | undefined;
+}
+
+export interface UtilizationDecayProvider {
+  registerMemory(memoryId: string, memory: MemoryEntry): void;
+  reportUtilization(memoryId: string, wasUtilized: boolean): void;
+  getDecayScore(memoryId: string): number;
+  getUtilizationRate(memoryId: string): UtilizationRateData | null;
+}
+
+export interface MemoryEntry {
+  id?: string;
+  content: string;
+  created: number;
+  importance: number;
+  metadata?: Record<string, unknown>;
+}
 
 /** Simplified LUV category - 3 instead of 8 */
 export type SimpleLUVCategory = "config" | "normative" | "meta" | "operational";
