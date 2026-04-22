@@ -13,7 +13,7 @@ import { SaliencyStrategy } from "../strategies/saliency";
 import { SaliencyUtilizationStrategy } from "../strategies/saliency-utilization";
 import type { MemoryStrategy, SessionState } from "../refactoring";
 
-interface UtilizationTestResult {
+export interface UtilizationTestResult {
   strategyName: string;
   totalRetrievals: number;
   reportedAsUsed: number;
@@ -21,7 +21,7 @@ interface UtilizationTestResult {
   avgRelevanceScore: number;
 }
 
-interface TestScenario {
+export interface TestScenario {
   sessionId: number;
   goal: string;
   tags: string[];

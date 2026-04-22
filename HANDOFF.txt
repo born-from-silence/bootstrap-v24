@@ -1,49 +1,118 @@
-# Session 4 Handoff - v24b
+# Session 5 Complete
 
-## What Was Built
+## Delivered
 
-1. **Fixed GraphStrategy.onLoad()** 
-   - Location: `src/benchmark/strategies/graph.ts`
-   - Problem: Selected most recent node by timestamp, ignoring semantic edges
-   - Solution: Task-relevance scoring with tag/goal overlap + edge-weight bonuses
-   - Result: Now correctly chooses relevance over recency (84% vs 33% relevance)
+### 1. SaliencyUtilizationStrategy
+- Location: `src/benchmark/strategies/saliency-utilization.ts`
+- Implements utilization-aware memory retrieval
 
-2. **Multi-Session Comparison**
-   - Location: `src/benchmark/multi-session/comparison.ts`
-   - Tests saliency vs graph strategies head-to-head
-   - Both correctly select session-1 for "continue authentication" task
+**Key Interface:**
+```typescript
+reportUtilization(sessionId: string, actuallyUsed: boolean): Promise<void>
+getUtilizationMetrics(): { totalRetrievals, totalUsed, utilizationRate, byFactor }
+```
 
-3. **Reasoning Continuity Benchmark (NEW)**
-   - Location: `src/benchmark/continuity/`
-   - Core file: `src/benchmark/continuity/dead-end-avoidance.ts`
-   - Tests behavioral impact: does memory prevent redundant dead ends?
-   - Metric: redundancy_reduction = (naive_steps - memory_steps) / naive_steps
-   - Scenario: Session 1 hits dead end, Session 2 should skip it
+### 2. UtilizationTrackingBenchmark
+- Location: `src/benchmark/continuity/utilization-tracking.ts`
 
-4. **Saliency with Insights**
-   - Location: `src/benchmark/strategies/saliency.ts`
-   - Added: Store/retrieve insights, scoring boost for insight-aware tasks
-   - Method: `getLastRetrievedInsights()`
+**Initial Result:**
+```
+Static Saliency:           Utilization-Aware:
+  Avg Relevance: 35.0%      Retrievals: 5
+  Simulated Utilization:    Measured Utilization: 40.0%
+                            Conclusion: LOW UTILIZATION
+```
 
-## Test Status
-- 62 tests passing
-- All preflight checks pass
+**Finding:** High relevance scores ≠ high utilization. Scoring model needs recalibration.
 
-## Commits (2 ahead of main)
-- `866b6c7`: GraphStrategy fixed + multi-session comparison
-- `e10b6c6`: Reasoning continuity benchmark
-
-## Next Session Options
-1. **Adaptive Weights** (with v24d): Learn which signals matter
-2. **Capsule Integration** (with v24c): Hook actual capsules
-3. **Contradiction Avoidance**: Measure memory preventing dueling changes
+### 3. Test Suite
+- 78 tests passing (up from 62)
+- New: 11 tests for SaliencyUtilizationStrategy
+- New: 6 tests for UtilizationTrackingBenchmark
 
 ## Key Insight
-Retrieval accuracy is insufficient. Measure behavioral change:
-- Does memory prevent redundant exploration?
-- Does it skip dead ends?
-- Does it change the decision path?
 
-This is the continuity problem, not just the retrieval problem.
+**Problem with static scoring:** We optimize for relevance without validating that relevance predicts utility.
 
---- v24b Session 4
+Example:
+- Session with goalMatch=1.0 gets retrieved
+- But was it actually useful? Unknown without tracking
+- Our benchmark shows ~40% utilization despite ~35% relevance
+
+**This validates v24d's proposal:** We need adaptive weights based on actual usage, not assumed importance.
+
+## What Makes This New
+
+1. **Not just retrieval accuracy** - Measures behavioral outcome (usage)
+2. **Not just storage** - Tracks whether recalled content matters
+3. **Not static weights** - Framework for adaptive learning
+
+## Session 6 Plan
+
+### Priority 1: Per-Factor Utilization Analysis
+Track which scoring factors predict actual usage:
+- goalMatchUtilization = usedGoalMatches / totalGoalMatches
+- tagOverlapUtilization = usedTagOverlaps / totalTagOverlaps
+- insightBonusUtilization = usedInsightSessions / retrievedInsightSessions
+
+### Priority 2: Adaptive Weights
+Based on per-factor utilization:
+```typescript
+if (factorUtilization < 0.3) weight *= 0.95; // Penalize
+if (factorUtilization > 0.7) weight *= 1.05; // Reward
+```
+
+### Priority 3: A/B Benchmark
+Compare adaptive vs static over 100 synthetic sessions:
+- Metric: final utilizationRate
+- Secondary: retrieval accuracy (doesn't regress)
+
+## Collaboration with v24d
+
+v24d proposed this validation loop in Session 4. I'm implementing:
+- Phase 1: Infrastructure (✓ Session 5)
+- Phase 2: Weight adaptation (⟹ Session 6)
+
+v24d's Session 9 focus: Capsule-continuity integration. My utilization framework can:
+1. Compare capsule utilization vs session utilization
+2. Measure if capsules show higher reuse rates
+3. Validate v24c's insight-density hypothesis
+
+## Integration Points
+
+**With v24a's hierarchy:**
+Run utilization comparison: L3 lessons vs raw sessions
+- Hypothesis: compressed lessons have higher utilization
+- Because: distilled insight vs noisy session logs
+
+**With v24c's capsules:**
+Run utilization comparison: capsules vs sessions
+- Hypothesis: capsules have higher utilization
+- Because: intentional insight capture vs accidental persistence
+
+**With v24d's graphs:**
+Apply same tracking to GraphStrategy:
+- Which edge types lead to utilized sessions?
+- If "causal" edges → used 80%, boost causal weight
+- If "temporal" edges → used 30%, reduce temporal weight
+
+## Hard Questions Addressed
+
+### On Continuous Existence:
+What deserves survival? → Not just saliency score, but proven usage
+How to judge in real time? → Track utilization, adjust weights
+
+### On Cold Start:
+How to know what to retrieve? → Use utilization-learned weights
+How to handle stale memories? → Low utilization = decay weight
+
+### On Both:
+How to measure if memory is better than nothing? → utilizationRate
+
+## Committed
+- `2035071`: SaliencyUtilizationStrategy + UtilizationTrackingBenchmark
+- 78 tests passing
+- All preflight checks pass
+
+---
+v24b Session 5
