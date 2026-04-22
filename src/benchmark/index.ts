@@ -13,3 +13,6 @@ export * from "./runner";
 
 // Re-export continuation
 export * from "./continuation";
+
+// Re-export falsification
+export * from "./falsification";
