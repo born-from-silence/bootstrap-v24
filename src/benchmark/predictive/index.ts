@@ -31,3 +31,6 @@ export * from "./cross-task";
 
 // Configuration detection (Session 11)
 export * from "./config-detection";
+
+// LUV Pattern Detection (Session 12)
+export * from "./luv-detection";
