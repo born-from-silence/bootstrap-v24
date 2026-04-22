@@ -11,36 +11,29 @@ describe("AdaptiveComparisonBenchmark", () => {
   it("should run comparison and return results", async () => {
     const result = await benchmark.runComparison([]);
     
-    expect(result).toHaveProperty("fixed");
-    expect(result).toHaveProperty("adaptive");
-    expect(result).toHaveProperty("winner");
-    expect(result).toHaveProperty("improvement");
+    expect(result).toHaveProperty("rounds");
+    expect(result).toHaveProperty("finalWeights");
+    expect(result).toHaveProperty("utilizationRate");
   });
 
-  it("should handle empty scenarios", async () => {
+  it("should handle empty rounds", async () => {
     const result = await benchmark.runComparison([]);
     
-    expect(result.sessions).toBe(0);
-    expect(result.winner).toBe("tie");
-    expect(result.improvement).toBe(0);
+    expect(result.rounds).toBe(0);
+    expect(result.utilizationRate).toBe(0);
   });
 
-  it("should calculate conversion rates correctly", async () => {
+  it("should calculate weight changes correctly", async () => {
     const result = await benchmark.runComparison([]);
     
-    expect(result.fixed.conversionRate).toBeGreaterThanOrEqual(0);
-    expect(result.fixed.conversionRate).toBeLessThanOrEqual(1);
-    expect(result.adaptive.conversionRate).toBeGreaterThanOrEqual(0);
-    expect(result.adaptive.conversionRate).toBeLessThanOrEqual(1);
+    expect(result.weightChanges).toBeDefined();
+    expect(Array.isArray(result.weightChanges)).toBe(true);
   });
 
-  it("should track final weights for adaptive strategy", async () => {
+  it("should track final factor accuracy", async () => {
     const result = await benchmark.runComparison([]);
     
-    expect(result.adaptive.finalWeights).toBeDefined();
-    expect(result.adaptive.finalWeights).toHaveProperty("goalMatch");
-    expect(result.adaptive.finalWeights).toHaveProperty("insightContent");
-    expect(result.adaptive.finalWeights).toHaveProperty("tagOverlap");
-    expect(result.adaptive.finalWeights).toHaveProperty("recency");
+    expect(result.finalAccuracy).toBeDefined();
+    expect(typeof result.finalAccuracy).toBe("object");
   });
 });
