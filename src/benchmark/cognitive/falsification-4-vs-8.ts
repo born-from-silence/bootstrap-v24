@@ -41,7 +41,6 @@ export interface FalsificationMetrics {
   declarativeRecoveryRate: number;
   episodicRecoveryRate: number;
   proceduralRecoveryRate: number;
-  proceduralRecoveryRate: number;
   operationalRecoveryRate: number;
   avgTokensUsed: number;
   categoryDistribution: Record<string, number>;
