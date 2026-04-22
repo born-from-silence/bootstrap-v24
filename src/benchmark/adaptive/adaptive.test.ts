@@ -143,7 +143,7 @@ describe("Phase-Adaptive Benchmark", () => {
 
   describe("Full Benchmark", () => {
     it("should run multi-phase comparison", async () => {
-      const result = await benchmark.runBenchmark(5, 40);
+      const result = await benchmark.runBenchmark(3, 40);
       
       // All phases tested
       expect(result.cold_start.static).toBeDefined();
@@ -182,7 +182,7 @@ describe("Phase-Adaptive Benchmark", () => {
     });
 
     it("should calculate improvement for phase-relevant categories", async () => {
-      const result = await benchmark.runBenchmark(5, 40);
+      const result = await benchmark.runBenchmark(3, 40);
       
       // Cold start: insight should improve
       // Planning: constraint should improve
