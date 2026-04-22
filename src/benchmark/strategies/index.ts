@@ -10,3 +10,4 @@ export { SaliencyStrategy } from "./saliency";
 export { GraphStrategy } from "./graph";
 export { RawStrategy } from "../graph-strategy";
 export { HybridStrategy } from "./hybrid-strategy";
+export { LUVAwareColdStartStrategy } from "./luv-coldstart";
