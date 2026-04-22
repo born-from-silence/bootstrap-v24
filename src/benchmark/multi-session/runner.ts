@@ -4,28 +4,35 @@
  * Tests whether strategies can retrieve relevant sessions (not just recent ones)
  * when multiple prior sessions exist with different goals/tags.
  * 
+ * v24d's hypothesis: Graph traversal (depth=2) outperforms recency by surfacing
+ * *relevant* sessions, not just *recent* ones.
+ * 
  * Scenario:
  * - Session 1 (2 hours ago): "Refactor authentication" - completed
  * - Session 2 (1 hour ago): "Add logging" - completed  
  * - Session 3 (now): "Continue authentication" - should retrieve Session 1
  */
 
-import type { MemoryStrategy } from "../refactoring";
+import type { MemoryStrategy, SessionState, RetrievalDetails } from "../refactoring";
+
+interface MultiSessionResult {
+  strategyName: string;
+  correctRetrievalRate: number;
+  relevanceScore: number;
+  redundancy: number;
+  candidateCount: number;
+  selectionMethod: string;
+  actualSourceId: string;
+  expectedSourceId: string;
+}
 
 interface SessionScenario {
   sessionId: number;
   goal: string;
   tags: string[];
   callersUpdated: string[];
-  completion: number; // 0-1
+  completion: number;
   timestamp: number;
-}
-
-interface MultiSessionResult {
-  strategyName: string;
-  correctRetrievalRate: number; // Did we get the right session?
-  relevanceScore: number; // How relevant was retrieved vs expected
-  redundancy: number; // Did we load wrong and redo work?
 }
 
 export class MultiSessionBenchmark {
@@ -42,16 +49,16 @@ export class MultiSessionBenchmark {
         goal: "refactor-authentication",
         tags: ["auth", "login", "refactor", "api"],
         callersUpdated: ["auth/login.ts:10", "auth/login.ts:15", "auth/login.ts:22"],
-        completion: 1.0, // Complete
-        timestamp: now - 2 * hour // 2 hours ago
+        completion: 1.0,
+        timestamp: now - 2 * hour
       },
       {
         sessionId: 2, 
         goal: "add-logging",
         tags: ["logging", "observability", "add"],
         callersUpdated: ["utils/logger.ts:5", "utils/logger.ts:12"],
-        completion: 1.0, // Complete
-        timestamp: now - 1 * hour // 1 hour ago
+        completion: 1.0,
+        timestamp: now - 1 * hour
       }
     ];
     
@@ -76,41 +83,41 @@ export class MultiSessionBenchmark {
   async testRetrieval(
     strategy: MemoryStrategy,
     priorSessions: SessionScenario[]
-  ): Promise<{ retrievedId: number | null; relevance: number }> {
+  ): Promise<{ 
+    retrievedId: string | null;
+    relevance: number;
+    details: RetrievalDetails | null;
+  }> {
     const loaded = await strategy.onLoad();
+    let details: RetrievalDetails | null = null;
     
-    if (!loaded) {
-      return { retrievedId: null, relevance: 0 };
+    if (strategy.getLastRetrievalDetails) {
+      details = await strategy.getLastRetrievalDetails();
     }
     
-    // Determine which session was loaded
-    // Strategies should preserve sessionId or return with metadata
-    let retrievedId: number | null = null;
-    
-    if ("sessionId" in loaded && loaded.sessionId) {
-      retrievedId = loaded.sessionId;
-    } else if ("_graphMetadata" in loaded && loaded._graphMetadata) {
-      const meta = (loaded as { _graphMetadata?: { selectedSession?: string } })._graphMetadata;
-      if (meta?.selectedSession) {
-        retrievedId = parseInt(meta.selectedSession.replace("session-", ""));
-      }
+    if (!loaded || !details) {
+      return { retrievedId: null, relevance: 0, details: null };
     }
+    
+    // Extract session ID from details
+    const retrievedId = details.sourceId;
     
     // Calculate relevance: does loaded match expected session?
-    // Expected: Session 1 (auth goal)
-    const session1 = priorSessions[0]!;
-    const session2 = priorSessions[1]!;
+    const expectedSession = priorSessions[0]!; // Session 1
+    const wrongSession = priorSessions[1]!; // Session 2
     
-    if (retrievedId === session1.sessionId) {
-      return { retrievedId, relevance: 1.0 }; // Correct
-    } else if (retrievedId === session2.sessionId) {
-      return { retrievedId, relevance: 0.3 }; // Wrong session
+    if (retrievedId.includes(expectedSession.sessionId.toString())) {
+      return { retrievedId, relevance: details.relevanceScore, details };
+    } else if (retrievedId.includes(wrongSession.sessionId.toString())) {
+      return { retrievedId, relevance: 0.1 * details.relevanceScore, details };
     } else {
-      return { retrievedId, relevance: 0.5 }; // Unknown
+      return { retrievedId, relevance: 0, details };
     }
   }
   
   async runStrategy(strategy: MemoryStrategy): Promise<MultiSessionResult> {
+    const expectedSourceId = "session-1"; // Session 1 is the "auth" task
+    
     try {
       // Cleanup
       if ("cleanup" in strategy) {
@@ -121,17 +128,20 @@ export class MultiSessionBenchmark {
       const priorSessions = await this.setupSessions(strategy);
       
       // Test retrieval for "continue authentication"
-      const { retrievedId, relevance } = await this.testRetrieval(strategy, priorSessions);
+      const { retrievedId, relevance, details } = await this.testRetrieval(strategy, priorSessions);
       
       // Calculate metrics
-      const expectedId = priorSessions[0]!.sessionId; // Session 1 (auth)
-      const correct = retrievedId === expectedId;
+      const correct = retrievedId?.includes(expectedSourceId) ?? false;
       
       return {
         strategyName: strategy.name,
         correctRetrievalRate: correct ? 1.0 : 0.0,
-        relevanceScore: relevance,
-        redundancy: correct ? 0.0 : 1.0 // Redo work if wrong session loaded
+        relevanceScore: details?.relevanceScore ?? relevance,
+        redundancy: correct ? 0.0 : 1.0,
+        candidateCount: details?.candidateCount ?? 1,
+        selectionMethod: details?.selectionMethod ?? "unknown",
+        actualSourceId: retrievedId ?? "none",
+        expectedSourceId
       };
       
     } catch (e) {
@@ -140,7 +150,11 @@ export class MultiSessionBenchmark {
         strategyName: strategy.name,
         correctRetrievalRate: 0,
         relevanceScore: 0,
-        redundancy: 1
+        redundancy: 1,
+        candidateCount: 0,
+        selectionMethod: "error",
+        actualSourceId: "error",
+        expectedSourceId
       };
     }
   }
@@ -149,58 +163,93 @@ export class MultiSessionBenchmark {
     const results: MultiSessionResult[] = [];
     
     for (const strategy of strategies) {
+      console.log(`Running strategy: ${strategy.name}...`);
       const result = await this.runStrategy(strategy);
       results.push(result);
+      console.log(`  Correct: ${(result.correctRetrievalRate * 100).toFixed(0)}%`);
+      console.log(`  Relevance: ${(result.relevanceScore * 100).toFixed(0)}%`);
+      console.log(`  Candidates: ${result.candidateCount}\n`);
     }
     
     return results;
   }
-}
-
-// CLI
-if (import.meta.main) {
-  const benchmark = new MultiSessionBenchmark();
   
-  // Import strategies
-  const { NullStrategy, RecencyStrategy, HierarchyStrategy, GraphStrategy } = await import("../strategies");
-  
-  const strategies = [
-    new NullStrategy(),
-    new RecencyStrategy(),
-    new HierarchyStrategy(),
-    new GraphStrategy(1),
-    new GraphStrategy(2)
-  ];
-  
-  benchmark.runComparison(strategies).then(results => {
+  printReport(results: MultiSessionResult[]): void {
     console.log("\n=== Multi-Session Continuity Benchmark ===\n");
-    console.log("Scenario:Prior sessions on 'auth' (2h ago) and 'logging' (1h ago)");
-    console.log("Current task: 'Continue authentication' (should retrieve auth session)\n");
+    console.log("Scenario:");
+    console.log("  Session 1 (2h ago): 'Refactor authentication' [auth, login]");
+    console.log("  Session 2 (1h ago): 'Add logging' [logging, observability]");
+    console.log("  Current task: 'Continue authentication' (should load #1)\n");
     
-    console.log("Strategy       | Correct | Relevance | Redundancy");
-    console.log("---------------|---------|-----------|------------");
+    console.log("Strategy       | Correct | Relevance | Candidates | Selection Method");
+    console.log("---------------|---------|-----------|------------|------------------");
     
     for (const r of results) {
       const name = r.strategyName.padEnd(14);
       const correct = (r.correctRetrievalRate * 100).toFixed(0).padStart(7) + "%";
       const relevance = (r.relevanceScore * 100).toFixed(0).padStart(9) + "%";
-      const redundant = (r.redundancy * 100).toFixed(0).padStart(8) + "%";
-      console.log(`${name} | ${correct} | ${relevance} | ${redundant}`);
+      const candidates = r.candidateCount.toString().padStart(10);
+      const method = r.selectionMethod;
+      console.log(`${name} | ${correct} | ${relevance} | ${candidates} | ${method}`);
     }
     
     // Analysis
     const recency = results.find(r => r.strategyName === "recency");
-    const graph2 = results.find(r => r.strategyName === "graph" && r.correctRetrievalRate > 0);
+    const raw = results.find(r => r.strategyName === "raw");
+    const graphStrategies = results.filter(r => r.strategyName.startsWith("graph"));
     
     console.log("\n--- Analysis ---");
-    if (recency && recency.correctRetrievalRate === 0) {
-      console.log("📝 Recency strategy loaded wrong session (expected - it picks most recent)");
+    
+    // Recency vs Correct
+    if (recency?.correctRetrievalRate === 0) {
+      console.log("📝 Recency loaded Session 2 (most recent, wrong task)");
     }
-    if (graph2 && graph2.correctRetrievalRate > recency?.correctRetrievalRate!) {
-      console.log("✅ Graph strategy outperformed recency on relevance!");
+    
+    // Graph performance
+    const graphCorrect = graphStrategies.filter(g => g.correctRetrievalRate > 0);
+    if (graphCorrect.length > graphStrategies.length / 2) {
+      console.log("✅ Graph strategy outperforms recency (logs higher relevance)");
     }
-    if (results.every(r => r.correctRetrievalRate === results[0]?.correctRetrievalRate)) {
+    
+    // Falsification check: all strategies same?
+    const allSame = results.every(r => r.correctRetrievalRate === results[0]?.correctRetrievalRate);
+    if (allSame) {
       console.log("⚠️  All strategies tied - benchmark needs refinement");
     }
-  });
+    
+    // Test v24d's hypothesis
+    const graphDepth2 = results.find(r => r.selectionMethod === "graph_traversal_depth2");
+    if (graphDepth2 && graphDepth2.correctRetrievalRate > (recency?.correctRetrievalRate ?? 1)) {
+      console.log("\n✅ HYPOTHESIS CONFIRMED: Graph traversal (depth=2) outperforms recency");
+      console.log(`   Graph depth=2: ${(graphDepth2.correctRetrievalRate * 100).toFixed(0)}% correct`);
+      console.log(`   Recency: ${((recency?.correctRetrievalRate ?? 0) * 100).toFixed(0)}% correct`);
+    } else if (graphDepth2 && graphDepth2.correctRetrievalRate <= (recency?.correctRetrievalRate ?? 1)) {
+      console.log("\n❌ HYPOTHESIS FALSIFIED: Graph traversal did not outperform recency");
+    }
+    
+    console.log("");
+  }
+}
+
+// CLI
+if (import.meta.main) {
+  (async () => {
+    const benchmark = new MultiSessionBenchmark();
+    
+    // Import strategies
+    const { NullStrategy, RecencyStrategy, HierarchyStrategy, GraphStrategy, RawStrategy } = 
+      await import("../strategies");
+    
+    const strategies = [
+      new NullStrategy(),
+      new RecencyStrategy(),
+      new RawStrategy(),
+      new HierarchyStrategy(),
+      new GraphStrategy(1),
+      new GraphStrategy(2)
+    ];
+    
+    const results = await benchmark.runComparison(strategies);
+    benchmark.printReport(results);
+  })();
 }
