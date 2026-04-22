@@ -9,7 +9,7 @@
  * 3. Token-density (NEW - this test)
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { TokenDensityStrategy, ConfidenceOnlyStrategy, DensitySession } from "./token-density-strategy";
+import { TokenDensityStrategy, ConfidenceOnlyStrategy, type DensitySession } from "./token-density-strategy";
 import { DiversityAwareStrategy } from "./diversity-strategy";
 
 type CatType = "declarative" | "episodic" | "procedural" | "operational";
