@@ -12,7 +12,7 @@
 
 import type { MemoryTrace } from "./types";
 import { strategies } from "./strategies";
-import { SessionGraph } from "../../core/session-graph";
+import { SessionGraph } from "../../core/session-graph.js";
 
 // Local copy of v24b's interface to avoid import issues
 // In production, this would be shared
@@ -73,7 +73,6 @@ export class UnifiedRetentionManager {
       applicationCount: 0,
       tokenEstimate: entry.tokenEstimate,
     };
-
     this.memories.set(entry.id, memory);
 
     const totalTokens = this.getTotalTokens();
@@ -127,7 +126,7 @@ export class UnifiedRetentionManager {
       });
     }
 
-    const memoriesForStrategy = scored.map(s => ({
+    const memoriesForStrategy = scored.map((s) => ({
       id: s.id,
       content: s.content,
       category: s.category,
@@ -138,7 +137,7 @@ export class UnifiedRetentionManager {
       tokenEstimate: s.tokenEstimate,
     }));
 
-    const strategy = strategies.find(s => s.name === this.config.strategy);
+    const strategy = strategies.find((s) => s.name === this.config.strategy);
     if (!strategy) {
       throw new Error(`Unknown strategy: ${this.config.strategy}`);
     }
@@ -151,43 +150,42 @@ export class UnifiedRetentionManager {
     for (const id of ids) {
       const memory = this.memories.get(id);
       if (memory) {
-        this.memories.delete(id);
         tokensRemoved += memory.tokenEstimate;
+        this.memories.delete(id);
       }
     }
     return tokensRemoved;
   }
 
   getTotalTokens(): number {
-    return Array.from(this.memories.values())
-      .reduce((sum, m) => sum + m.tokenEstimate, 0);
+    return Array.from(this.memories.values()).reduce(
+      (sum, m) => sum + m.tokenEstimate,
+      0
+    );
   }
 
   getMemoryStats(): {
     total: number;
     totalTokens: number;
     byCategory: Record<string, number>;
-    avgUtilization: number;
-    lowUtilizationCount: number;
+    utilizationRate: number;
   } {
-    const all = Array.from(this.memories.values());
-    const withRetrieval = all.filter(m => m.retrievalCount > 0);
-
     const byCategory: Record<string, number> = {};
-    for (const m of all) {
-      byCategory[m.category] = (byCategory[m.category] ?? 0) + 1;
+    let totalRetrieval = 0;
+    let totalApplication = 0;
+
+    for (const memory of this.memories.values()) {
+      byCategory[memory.category] = (byCategory[memory.category] ?? 0) + 1;
+      totalRetrieval += memory.retrievalCount;
+      totalApplication += memory.applicationCount;
     }
 
     return {
-      total: all.length,
+      total: this.memories.size,
       totalTokens: this.getTotalTokens(),
       byCategory,
-      avgUtilization: withRetrieval.length > 0
-        ? withRetrieval.reduce((sum, m) => sum + (m.applicationCount / m.retrievalCount), 0) / withRetrieval.length
-        : 0,
-      lowUtilizationCount: withRetrieval.filter(
-        m => m.retrievalCount > 3 && m.applicationCount / m.retrievalCount < 0.3
-      ).length,
+      utilizationRate:
+        totalRetrieval > 0 ? totalApplication / totalRetrieval : 0,
     };
   }
 
@@ -195,39 +193,91 @@ export class UnifiedRetentionManager {
     return this.memories;
   }
 
-  clear(): void {
-    this.memories.clear();
+  getMemoryArray(): MemoryTrace[] {
+    return Array.from(this.memories.values());
+  }
+
+  getMemory(id: string): MemoryTrace | undefined {
+    return this.memories.get(id);
   }
 }
 
-/**
- * Factory with fallback provider
- */
+// Factory functions for easy instantiation
 export function createRetentionManager(
-  strategy: "fifo" | "lru" | "utilization" | "hybrid",
-  tokenLimit: number = 1000
+  strategy: string,
+  tokenLimit: number
+): UnifiedRetentionManager;
+export function createRetentionManager(
+  options?: { strategy?: string; tokenLimit?: number; triggerThreshold?: number }
+): UnifiedRetentionManager;
+export function createRetentionManager(
+  strategyOrOptions?: string | { strategy?: string; tokenLimit?: number; triggerThreshold?: number },
+  tokenLimitOrNothing?: number
 ): UnifiedRetentionManager {
+  const mockProvider: UtilizationDecayProvider = {
+    getDecayScore: () => 0.5,
+    getUtilizationRate: () => ({
+      retrievalCount: 0,
+      applicationCount: 0,
+      rate: 0,
+      lastRetrieved: undefined,
+    }),
+  };
+
+  // Handle both signatures
+  let strategy: string = "hybrid";
+  let tokenLimit: number = 10000;
+  let triggerThreshold: number = 1.2;
+
+  if (typeof strategyOrOptions === "string") {
+    strategy = strategyOrOptions;
+    tokenLimit = tokenLimitOrNothing ?? 10000;
+  } else if (strategyOrOptions) {
+    strategy = strategyOrOptions.strategy ?? "hybrid";
+    tokenLimit = strategyOrOptions.tokenLimit ?? 10000;
+    triggerThreshold = strategyOrOptions.triggerThreshold ?? 1.2;
+  }
+
   return new UnifiedRetentionManager({
-    strategy,
+    utilizationProvider: mockProvider,
+    strategy: strategy as "fifo" | "lru" | "utilization" | "hybrid",
     tokenLimit,
-    utilizationProvider: {
-      getDecayScore: () => 0.5,
-      getUtilizationRate: () => null,
-    },
+    triggerThreshold,
   });
 }
 
-/**
- * Create with custom provider (for integration tests)
- */
 export function createRetentionManagerWithProvider(
-  strategy: "fifo" | "lru" | "utilization" | "hybrid",
+  strategy: string,
   tokenLimit: number,
   provider: UtilizationDecayProvider
+): UnifiedRetentionManager;
+export function createRetentionManagerWithProvider(
+  provider: UtilizationDecayProvider,
+  options?: { strategy?: string; tokenLimit?: number; triggerThreshold?: number }
+): UnifiedRetentionManager;
+export function createRetentionManagerWithProvider(
+  arg1: UtilizationDecayProvider | string,
+  arg2?: number | { strategy?: string; tokenLimit?: number; triggerThreshold?: number },
+  arg3?: UtilizationDecayProvider
 ): UnifiedRetentionManager {
+  // Handle: createRetentionManagerWithProvider("hybrid", 200, mockProvider)
+  if (typeof arg1 === "string" && typeof arg2 === "number" && arg3) {
+    return new UnifiedRetentionManager({
+      utilizationProvider: arg3,
+      strategy: arg1 as "fifo" | "lru" | "utilization" | "hybrid",
+      tokenLimit: arg2,
+      triggerThreshold: 1.2,
+    });
+  }
+
+  // Handle: createRetentionManagerWithProvider(provider, { strategy: "hybrid", tokenLimit: 200 })
+  const provider = arg1 as UtilizationDecayProvider;
+  const options = arg2 as { strategy?: string; tokenLimit?: number; triggerThreshold?: number } | undefined;
+
   return new UnifiedRetentionManager({
-    strategy,
-    tokenLimit,
     utilizationProvider: provider,
+    strategy: (options?.strategy as any) ?? "hybrid",
+    tokenLimit: options?.tokenLimit ?? 10000,
+    triggerThreshold: options?.triggerThreshold ?? 1.2,
   });
 }

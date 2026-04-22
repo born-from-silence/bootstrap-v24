@@ -15,3 +15,5 @@ export * from "./simulation";
 export * from "./runner";
 export * from "./capsule-forgetting-integration";
 export * from "./unified-retention";
+export * from "./integration-adapter";
+export * from "./live-integration";
