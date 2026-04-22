@@ -1,8 +1,24 @@
-import { BenchmarkRunner } from "./src/benchmark/runner";
+import { BenchmarkRunner } from "./runner";
 
-async function main() {
+interface StrategyResult {
+  strategyName: string;
+  finalMetrics: {
+    completionRate: number;
+    missRate: number;
+    redundancyRatio: number;
+  };
+}
+
+interface BenchmarkReport {
+  strategies: StrategyResult[];
+  winner: string | null;
+  findings: string[];
+  timestamp: number;
+}
+
+async function main(): Promise<void> {
   const runner = new BenchmarkRunner();
-  const report = await runner.runComparison();
+  const report: BenchmarkReport = await runner.runComparison();
   
   console.log("\n=== Unified Benchmark Results ===\n");
   
