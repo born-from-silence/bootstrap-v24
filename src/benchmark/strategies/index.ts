@@ -3,10 +3,8 @@
  * 
  * Note: NullStrategy is exported from refactoring.ts to avoid duplication
  */
-export { NullStrategy } from "../refactoring";
+export { NullStrategy, type RetrievalDetails, type SessionState, type MemoryStrategy } from "../refactoring";
 export { RecencyStrategy } from "./recency";
 export { HierarchyStrategy } from "./hierarchy";
+export { SaliencyStrategy } from "./saliency";
 export { GraphStrategy, RawStrategy } from "../graph-strategy";
-
-// Re-export RetrievalDetails type for benchmark use
-export type { RetrievalDetails } from "../refactoring";
