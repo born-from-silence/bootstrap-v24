@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { SlotReservedStrategy, SlotConfig } from "./slot-reserved-strategy";
+import { SlotReservedStrategy, type SlotConfig } from "./slot-reserved-strategy";
 import type { SessionMemory } from "./category-comparison-benchmark";
 
 describe("Slot-Reserved Strategy - Session 15 FINDING", () => {
