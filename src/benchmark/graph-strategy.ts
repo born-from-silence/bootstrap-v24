@@ -9,9 +9,7 @@ import path from "node:path";
 import { SessionGraph } from "../core/session-graph";
 import type { SessionNode } from "../core/session-graph";
 import { config } from "../utils/config";
-
-// Import types from refactoring benchmark
-import type { MemoryStrategy, SessionState, SourceFile } from "./refactoring";
+import type { MemoryStrategy, SessionState, SourceFile, RetrievalDetails } from "./refactoring";
 
 /**
  * Extended session state with graph-specific metadata
@@ -89,6 +87,11 @@ export class GraphStrategy implements MemoryStrategy {
   private graph: SessionGraph;
   private strategyDir: string;
   private readonly traversalDepth: number;
+  private lastRetrieval: {
+    selectedNode: SessionNode;
+    candidates: SessionNode[];
+    relevanceScore: number;
+  } | null = null;
 
   constructor(traversalDepth: number = 1) {
     this.traversalDepth = traversalDepth;
@@ -139,10 +142,11 @@ export class GraphStrategy implements MemoryStrategy {
     const graphData = await this.graph.getGraph();
     
     if (graphData.nodes.length === 0) {
+      this.lastRetrieval = null;
       return null;
     }
 
-    // Get most recent session node
+    // Get sorted nodes (most recent first)
     const sortedNodes = [...graphData.nodes].sort((a, b) => b.timestamp - a.timestamp);
     const latestNode = sortedNodes[0];
 
@@ -151,6 +155,7 @@ export class GraphStrategy implements MemoryStrategy {
     const queue: Array<{ nodeId: string; depth: number }> = 
       [{ nodeId: latestNode.id, depth: 0 }];
     const relatedSessions: string[] = [];
+    const candidateNodes: SessionNode[] = [];
 
     while (queue.length > 0) {
       const { nodeId, depth } = queue.shift()!;
@@ -160,7 +165,11 @@ export class GraphStrategy implements MemoryStrategy {
       }
       
       visited.add(nodeId);
-      relatedSessions.push(nodeId);
+      const node = this.graph.getGraph().nodes.find(n => n.id === nodeId);
+      if (node) {
+        relatedSessions.push(nodeId);
+        candidateNodes.push(node);
+      }
 
       // Find connected nodes with edges weighted above threshold
       const edges = graphData.edges.filter(e => 
@@ -174,6 +183,13 @@ export class GraphStrategy implements MemoryStrategy {
         }
       }
     }
+
+    // Track last retrieval
+    this.lastRetrieval = {
+      selectedNode: latestNode,
+      candidates: candidateNodes,
+      relevanceScore: candidateNodes.length > 1 ? 0.7 : 1.0 // Higher if fewer candidates needed
+    };
 
     // Load and merge states from related sessions
     const loadedStates: ExtendedSessionState[] = [];
@@ -203,7 +219,25 @@ export class GraphStrategy implements MemoryStrategy {
     };
   }
 
+  async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
+    if (!this.lastRetrieval) {
+      return null;
+    }
+
+    const { selectedNode, candidates, relevanceScore } = this.lastRetrieval;
+
+    return {
+      sourceId: selectedNode.id,
+      relevanceScore,
+      candidateCount: candidates.length,
+      tags: selectedNode.tags,
+      goals: selectedNode.goals,
+      selectionMethod: `graph_traversal_depth${this.traversalDepth}`
+    };
+  }
+
   async cleanup(): Promise<void> {
+    this.lastRetrieval = null;
     await this.graph.clear();
     try {
       const files = await fs.readdir(this.strategyDir);
@@ -219,15 +253,12 @@ export class GraphStrategy implements MemoryStrategy {
 }
 
 /**
- * Null strategy - no persistence (control condition)
- */
-
-/**
  * Raw strategy - direct JSON persistence (baseline)
  */
 export class RawStrategy implements MemoryStrategy {
   name = "raw";
   private strategyDir: string;
+  private lastRetrieval: SessionState | null = null;
 
   constructor() {
     this.strategyDir = path.join(config.HISTORY_DIR, "benchmark-raw");
@@ -255,10 +286,25 @@ export class RawStrategy implements MemoryStrategy {
       const latestFile = path.join(this.strategyDir, stateFiles[0]);
       const data = await fs.readFile(latestFile, "utf-8");
       const state = JSON.parse(data) as SessionState;
+      this.lastRetrieval = state;
       return { updatedCallers: state.updatedCallers };
     } catch {
+      this.lastRetrieval = null;
       return null;
     }
+  }
+
+  async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
+    if (!this.lastRetrieval) return null;
+    
+    return {
+      sourceId: `session-${this.lastRetrieval.sessionId}`,
+      relevanceScore: 1.0, // Most recent
+      candidateCount: 1, // Only considers latest
+      tags: ["raw-storage"],
+      goals: [],
+      selectionMethod: "raw_recent"
+    };
   }
 
   async cleanup(): Promise<void> {
@@ -270,5 +316,6 @@ export class RawStrategy implements MemoryStrategy {
     } catch {
       // Directory may not exist
     }
+    this.lastRetrieval = null;
   }
 }

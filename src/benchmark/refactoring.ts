@@ -1,6 +1,9 @@
 /**
- * Refactoring Continuation Benchmark
+ * Refactoring Continuation Benchmark - Extended Interface
+ * 
+ * Extended with RetrievalDetails for measuring actual retrieval decisions.
  */
+
 export interface SourceFile {
   path: string;
   content: string;
@@ -19,6 +22,19 @@ export interface RefactoringMetrics {
   contradictionRate: number;
   completionRate: number;
   accuracy: number;
+}
+
+/**
+ * Details about which session was retrieved and why.
+ * This separates retrieval debug info from the state itself.
+ */
+export interface RetrievalDetails {
+  sourceId: string;           // Which session/node was selected
+  relevanceScore: number;     // How relevant was it (0-1)
+  candidateCount: number;     // How many candidates were considered
+  tags: string[];              // Tags of retrieved session
+  goals: string[];             // Goals of retrieved session
+  selectionMethod: string;     // How it was selected ("recency", "semantic", "random", etc.)
 }
 
 export const INITIAL_CODEBASE: SourceFile[] = [
@@ -130,20 +146,43 @@ export class RefactoringBenchmark {
   }
 }
 
+/**
+ * Memory Strategy Interface - Extended with Retrieval Details
+ */
 export interface MemoryStrategy {
   name: string;
   onSave(state: SessionState): Promise<void>;
   onLoad(): Promise<Partial<SessionState> | null>;
+  /**
+   * Optional: Return details about the last retrieval decision.
+   * Used for benchmark analysis - which session was selected and why?
+   */
+  getLastRetrievalDetails?(): Promise<RetrievalDetails | null>;
 }
 
+/**
+ * Null Strategy - Control, no persistence
+ */
 export class NullStrategy implements MemoryStrategy {
   name = "null";
+  
   async onSave(_state: SessionState): Promise<void> {
-    // Does nothing - accepts state but ignores it
     return;
   }
+  
   async onLoad(): Promise<null> {
     return null;
+  }
+
+  async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
+    return {
+      sourceId: "none",
+      relevanceScore: 0,
+      candidateCount: 0,
+      tags: [],
+      goals: [],
+      selectionMethod: "none"
+    };
   }
 }
 
@@ -152,9 +191,9 @@ if (import.meta.main) {
   const benchmark = new RefactoringBenchmark();
   console.log("Phase 0: Initial codebase");
   const initialCallers = benchmark.extractCallers(INITIAL_CODEBASE);
-  console.log(` Total callers of 'oldName': ${initialCallers.size}`);
+  console.log(`  Total callers of 'oldName': ${initialCallers.size}`);
   console.log("\nMetrics track:");
-  console.log(" - Completion: Which callers remain to update");
-  console.log(" - Miss Rate: Left un-updated");
-  console.log(" - Accuracy: Updates done correctly");
+  console.log("  - Completion: Which callers remain to update");
+  console.log("  - Miss Rate: Left un-updated");
+  console.log("  - Accuracy: Updates done correctly");
 }

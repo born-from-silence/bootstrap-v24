@@ -7,29 +7,55 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { config } from "../../utils/config";
-import type { MemoryStrategy, SessionState } from "../refactoring";
+import type { MemoryStrategy, SessionState, RetrievalDetails } from "../refactoring";
 
 export class RecencyStrategy implements MemoryStrategy {
   name = "recency";
   private stateFile: string;
+  private lastLoaded: SessionState | null = null;
 
   constructor() {
-    // Use fixed path for benchmark consistency
     this.stateFile = path.join(config.HISTORY_DIR, "benchmark_recency_state.json");
   }
 
   async onSave(state: SessionState): Promise<void> {
     await fs.mkdir(path.dirname(this.stateFile), { recursive: true });
-    await fs.writeFile(this.stateFile, JSON.stringify(state, null, 2));
+    const fullState = state as SessionState;
+    await fs.writeFile(this.stateFile, JSON.stringify(fullState, null, 2));
   }
 
   async onLoad(): Promise<Partial<SessionState> | null> {
     try {
       const data = await fs.readFile(this.stateFile, "utf-8");
-      return JSON.parse(data);
+      const parsed = JSON.parse(data) as SessionState;
+      this.lastLoaded = parsed;
+      return parsed;
     } catch {
+      this.lastLoaded = null;
       return null;
     }
+  }
+
+  async getLastRetrievalDetails(): Promise<RetrievalDetails | null> {
+    if (!this.lastLoaded) {
+      return {
+        sourceId: "none",
+        relevanceScore: 0,
+        candidateCount: 0,
+        tags: [],
+        goals: [],
+        selectionMethod: "recency"
+      };
+    }
+
+    return {
+      sourceId: `session-${this.lastLoaded.sessionId}`,
+      relevanceScore: 1.0, // Most recent = highest relevance in recency model
+      candidateCount: 1, // Recency only considers latest
+      tags: ["most-recent"],
+      goals: [],
+      selectionMethod: "recency"
+    };
   }
 
   async cleanup(): Promise<void> {
@@ -38,5 +64,6 @@ export class RecencyStrategy implements MemoryStrategy {
     } catch {
       // Ignore if doesn't exist
     }
+    this.lastLoaded = null;
   }
 }
