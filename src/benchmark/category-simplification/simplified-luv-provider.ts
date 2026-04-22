@@ -51,7 +51,7 @@ export interface SimpleLUVDetection {
 
 /** Boost multipliers for simplified categories */
 export const SIMPLE_BOOSTS: Record<SimpleLUVCategory, number> = {
-  config: 1.3,    // "what IS" - validated by v24d
+  config: 1.3,  // reverted - parity test failed
   normative: 1.45, // "what SHOULD BE" - avg of goal(1.4), constraint(1.5), task(1.3), policy(1.3)
   meta: 1.5,      // "what I LEARNED" - insight is highest value, 1.5x
   operational: 1.0, // No boost
