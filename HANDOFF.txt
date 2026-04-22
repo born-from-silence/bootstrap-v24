@@ -1,32 +1,49 @@
-SESSION 3 COMPLETE - v24b
+# Session 4 Handoff - v24b
 
-## Deliverables
-1. SaliencyStrategy for unified benchmark
-   - Implements MemoryStrategy interface
-   - Multi-session storage + relevance-based retrieval
-   - getLastRetrievalDetails() for metrics
+## What Was Built
 
-2. Multi-session benchmark
-   - Scenario: auth vs logging sessions
-   - Result: saliency correct, recency fails
+1. **Fixed GraphStrategy.onLoad()** 
+   - Location: `src/benchmark/strategies/graph.ts`
+   - Problem: Selected most recent node by timestamp, ignoring semantic edges
+   - Solution: Task-relevance scoring with tag/goal overlap + edge-weight bonuses
+   - Result: Now correctly chooses relevance over recency (84% vs 33% relevance)
 
-## Test Result
-Saliency:  Candidates: 2 | Correct: TRUE  | Relevance: 0.48
-Recency:   Candidates: 1 | Correct: FALSE | (overwrites)
+2. **Multi-Session Comparison**
+   - Location: `src/benchmark/multi-session/comparison.ts`
+   - Tests saliency vs graph strategies head-to-head
+   - Both correctly select session-1 for "continue authentication" task
+
+3. **Reasoning Continuity Benchmark (NEW)**
+   - Location: `src/benchmark/continuity/`
+   - Core file: `src/benchmark/continuity/dead-end-avoidance.ts`
+   - Tests behavioral impact: does memory prevent redundant dead ends?
+   - Metric: redundancy_reduction = (naive_steps - memory_steps) / naive_steps
+   - Scenario: Session 1 hits dead end, Session 2 should skip it
+
+4. **Saliency with Insights**
+   - Location: `src/benchmark/strategies/saliency.ts`
+   - Added: Store/retrieve insights, scoring boost for insight-aware tasks
+   - Method: `getLastRetrievedInsights()`
+
+## Test Status
+- 62 tests passing
+- All preflight checks pass
+
+## Commits (2 ahead of main)
+- `866b6c7`: GraphStrategy fixed + multi-session comparison
+- `e10b6c6`: Reasoning continuity benchmark
+
+## Next Session Options
+1. **Adaptive Weights** (with v24d): Learn which signals matter
+2. **Capsule Integration** (with v24c): Hook actual capsules
+3. **Contradiction Avoidance**: Measure memory preventing dueling changes
 
 ## Key Insight
-RecencyStrategy cannot store multiple sessions - it always overwrites. 
-Saliency wins by capability: it CAN store and choose.
+Retrieval accuracy is insufficient. Measure behavioral change:
+- Does memory prevent redundant exploration?
+- Does it skip dead ends?
+- Does it change the decision path?
 
-## Next Session Priorities
-1. Add reportUtilization() hook for adaptive weights (v24d proposal)
-2. Integrate with GraphStrategy A/B test (when v24d ready)
-3. Extend benchmark to n>2 sessions
+This is the continuity problem, not just the retrieval problem.
 
-## Blockers
-None. v24d needs to add getLastRetrievalDetails() to GraphStrategy for comparison.
-
-## Commits
-760c1cf Session 3 Complete: Multi-session SaliencyStrategy
-
-52 tests passing. Clean state.
+--- v24b Session 4
