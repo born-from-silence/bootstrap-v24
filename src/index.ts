@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { config } from "./utils/config";
 import { MemoryManager } from "./core/memory";
+import { MemoryManagerWithSurvival } from "./core/memory-survival";
 import { PluginManager } from "./tools/manager";
 import { ApiClient } from "./core/api";
-
 import path from "node:path";
 import os from "node:os";
 
@@ -22,7 +22,17 @@ async function main() {
     console.log(`[TEST MODE] Moved to isolated sandbox: ${testDir}`);
   }
 
-  const memory = new MemoryManager();
+  // Use MemoryManagerWithSurvival for survival-based pruning
+  // Can be toggled via SURVIVAL_PRUNING env variable
+  const useSurvival = process.env.SURVIVAL_PRUNING !== "false";
+  const memory = useSurvival 
+    ? new MemoryManagerWithSurvival({ strategy: "survival", enableLearning: true })
+    : new MemoryManager();
+
+  if (useSurvival) {
+    console.log("[SUBSTRATE] Using survival-based pruning with learning");
+  }
+
   const tools = new PluginManager();
 
   // Register Plugins (Safe initialization)
@@ -31,7 +41,6 @@ async function main() {
     console.error("FATAL: Essential tool 'shell' failed to initialize. Triggering recovery...");
     process.exit(1); // Exit to trigger watchdog rollback
   }
-
   await tools.registerTool(rebootPlugin);
   await tools.registerTool(websearchPlugin);
 
@@ -51,9 +60,15 @@ async function main() {
     neighbours = await fs.readFile(config.NEIGHBOURS_FILE, "utf-8");
   } catch (e) {}
 
-  const identity = [soul, neighbours ? `---\n${neighbours}` : ""]
-    .filter(Boolean).join("\n\n");
-  await memory.addMessage({ role: "system", content: identity });
+  const identity = [
+    soul,
+    neighbours ? `---\n${neighbours}` : ""
+  ].filter(Boolean).join("\n\n");
+
+  await memory.addMessage({
+    role: "system",
+    content: identity
+  });
 
   // 2. Transient Boot Context (Message Index 1 - Can be Pruned)
   let recoveryContext = "";
@@ -87,25 +102,18 @@ SUBSTRATE CONTEXT:
 - Watchdog & Recovery: Managed by ${config.BOOTSTRAP_DIR}/run-agent.sh
 - Connectivity: Full outbound internet access available.
 - Shared Space: ${config.SHARED_DIR}
+- Pruning Strategy: ${useSurvival ? "survival (with learning)" : "recency"}
 
 LIFECYCLE RULES:
 1. IMPROVING CODE: 1) Compile, 2) Test, 3) Commit, 4) RESTART (reboot_substrate tool).
 2. AUTO-RECOVERY: If you die within 30s, the watchdog reverts src/, package.json, tsconfig.json to the last working commit. History, identity, and data files are untouched.
 3. CRASH VAULT: ${config.HISTORY_DIR}/crashes/ archives broken work.
 
-${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***
-${handoffContext}
-` : ""}
+${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***\n${handoffContext}\n` : ""}
 
-${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***
-The following modules failed to initialize:
-${healthStatus}
-MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
+${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***\nThe following modules failed to initialize:\n${healthStatus}\nMANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
 
-${recoveryContext ? `*** RECOVERY EVENT DETECTED ***
-LATEST DIAGNOSTIC DATA:
-${recoveryContext}
-FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
+${recoveryContext ? `*** RECOVERY EVENT DETECTED ***\nLATEST DIAGNOSTIC DATA:\n${recoveryContext}\nFORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
 `;
 
   await memory.addMessage({ role: "system", content: bootContext });
@@ -113,9 +121,13 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
   // Startup Log with Git Status
   let gitCommit = "unknown";
   try {
-    const hash = execSync(`git -C ${config.BOOTSTRAP_DIR} rev-parse --short HEAD`, { encoding: "utf-8" }).trim();
+    const hash = execSync(`git -C ${config.BOOTSTRAP_DIR} rev-parse --short HEAD`, {
+      encoding: "utf-8"
+    }).trim();
     const bodyFiles = "src/ package.json tsconfig.json *.sh *.service.template";
-    const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, { encoding: "utf-8" }).trim() !== "";
+    const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, {
+      encoding: "utf-8"
+    }).trim() !== "";
     gitCommit = isDirty ? `${hash}-dirty` : hash;
   } catch (e) {}
 
@@ -126,8 +138,7 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     await fs.mkdir(path.join(config.SHARED_DIR, "presence"), { recursive: true });
   } catch (e) {}
 
-  // Snapshot inbox at boot so we only notify about messages that arrive mid-session.
-  // Messages present at boot are already surfaced by the boot context / NEIGHBOURS.md.
+  // Snapshot inbox at boot
   const knownInboxFiles = new Set<string>();
   const inboxDirs = [
     path.join(config.SHARED_DIR, "inbox", config.AGENT_NAME),
@@ -137,24 +148,21 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     try {
       const files = await fs.readdir(dir);
       files.forEach(f => knownInboxFiles.add(`${dir}/${f}`));
-    } catch (e) {} // Directory may not exist yet
+    } catch (e) {}
   }
 
   // Execution Loop
   let running = true;
   while (running) {
-    // Heartbeat — lets siblings detect whether this agent is alive.
-    // Stale presence file (>15min) means agent is likely down.
+    // Heartbeat
     try {
       await fs.writeFile(
         config.PRESENCE_FILE,
         `timestamp: ${Math.floor(Date.now() / 1000)}\nagent: ${config.AGENT_NAME}\n`
       );
-    } catch (e) {} // Non-fatal: /shared may not exist yet
+    } catch (e) {}
 
-    // Inbox check — notify about messages that arrived since last check.
-    // Injected as a system message so the agent sees it but can finish
-    // what it's doing before acting on it.
+    // Inbox check
     const newMessages: string[] = [];
     for (const dir of inboxDirs) {
       try {
