@@ -188,3 +188,10 @@ main().catch(err => {
   console.error("FATAL CRASH:", err);
   process.exit(1);
 });
+// Export cold-start components
+export { ForagingScorer, DEFAULT_FORAGING_CONFIG } from "./core/cold-start/foraging-scorer";
+export type { 
+  ScentSignal, 
+  MemoryPatch, 
+  ForagingConfig, 
+} from "./core/cold-start/foraging-scorer";
