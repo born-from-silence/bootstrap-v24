@@ -9,7 +9,6 @@ describe("sessionGraphPlugin", () => {
   beforeEach(async () => {
     // Clear any existing graph state before each test
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "session-graph-tool-test-"));
-    
     // Mock the graph directory by modifying the module (hacky but works for tests)
     // In reality, we'd want dependency injection
   });
@@ -17,7 +16,6 @@ describe("sessionGraphPlugin", () => {
   it("should return stats for empty graph", async () => {
     const result = await sessionGraphPlugin.execute({ operation: "stats" });
     const parsed = JSON.parse(result);
-    
     expect(parsed.nodes).toBeDefined();
     expect(parsed.edges).toBeDefined();
   });
@@ -25,7 +23,6 @@ describe("sessionGraphPlugin", () => {
   it("should return empty continuation for new graph", async () => {
     const result = await sessionGraphPlugin.execute({ operation: "continuation" });
     const parsed = JSON.parse(result);
-    
     expect(parsed.count).toBe(0);
     expect(parsed.sessions).toEqual([]);
   });
@@ -33,22 +30,19 @@ describe("sessionGraphPlugin", () => {
   it("should require sessionId for related operation", async () => {
     const result = await sessionGraphPlugin.execute({ operation: "related" });
     const parsed = JSON.parse(result);
-    
     expect(parsed.error).toContain("sessionId is required");
   });
 
   it("should require theme for theme operation", async () => {
     const result = await sessionGraphPlugin.execute({ operation: "theme" });
     const parsed = JSON.parse(result);
-    
     expect(parsed.error).toContain("theme is required");
   });
 
-  it("should return chain for empty graph", async () => {
+  it("should return error for chain without sessionId", async () => {
     const result = await sessionGraphPlugin.execute({ operation: "chain" });
     const parsed = JSON.parse(result);
-    
-    expect(parsed.count).toBe(0);
+    expect(parsed.error).toContain("sessionId is required");
   });
 });
 

@@ -9,24 +9,44 @@ export interface SessionNode {
   tags: string[];
   goals: string[];
   completion: number;
-  tokenCount: number;
-  filePath: string;
+  tokenCount?: number;
+  filePath?: string;
 }
 
-export interface SessionEdge {
+// Legacy edge format for backward compatibility
+export interface LegacySessionEdge {
   from: string;
   to: string;
   type: "temporal" | "thematic" | "goal" | "causal" | "contradicts";
-  strength: number;
-  createdAt: number;
+  strength?: number;
+  createdAt?: number;
   context?: string;
+}
+
+// New v24a edge format
+export interface SessionEdge {
+  source: string;
+  target: string;
+  type: "temporal" | "thematic" | "goal" | "causal" | "contradicts";
+  weight?: number;
+  strength?: number;
+  createdAt?: number;
+  context?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface TraversalOptions {
   startId: string;
   depth: number;
   types?: ("temporal" | "thematic" | "goal" | "causal" | "contradicts")[];
+  minWeight?: number;
   minStrength?: number;
+}
+
+export interface GraphData {
+  nodes: SessionNode[];
+  edges: SessionEdge[];
 }
 
 export class SessionGraph {
@@ -50,26 +70,32 @@ export class SessionGraph {
   }
 
   private async load(): Promise<void> {
+    this.nodes.clear();
+    this.edges.clear();
+
     try {
       const sessionsData = await fs.readFile(this.sessionsFile, "utf-8");
       for (const line of sessionsData.trim().split("\n").filter(l => l)) {
         const node: SessionNode = JSON.parse(line);
         this.nodes.set(node.id, node);
       }
-    } catch (e) {
+    } catch {
       // File doesn't exist yet
     }
 
     try {
       const edgesData = await fs.readFile(this.edgesFile, "utf-8");
       for (const line of edgesData.trim().split("\n").filter(l => l)) {
-        const edge: SessionEdge = JSON.parse(line);
-        if (!this.edges.has(edge.from)) {
-          this.edges.set(edge.from, []);
+        const data = JSON.parse(line);
+        const source = data.source || data.from;
+        const target = data.target || data.to;
+        const edge: SessionEdge = { ...data, source, target };
+        if (!this.edges.has(source)) {
+          this.edges.set(source, []);
         }
-        this.edges.get(edge.from)!.push(edge);
+        this.edges.get(source)!.push(edge);
       }
-    } catch (e) {
+    } catch {
       // File doesn't exist yet
     }
 
@@ -80,16 +106,21 @@ export class SessionGraph {
   private async ensureTemporalEdges(): Promise<void> {
     const sessions = Array.from(this.nodes.values()).sort((a, b) => a.timestamp - b.timestamp);
     let changed = false;
+
     for (let i = 0; i < sessions.length - 1; i++) {
-      const fromId = sessions[i]!.id;
-      const toId = sessions[i + 1]!.id;
-      const existing = this.edges.get(fromId) || [];
-      const hasTemporal = existing.some(e => e.to === toId && e.type === "temporal");
+      const sourceId = sessions[i]!.id;
+      const targetId = sessions[i + 1]!.id;
+      const existing = this.edges.get(sourceId) || [];
+      const hasTemporal = existing.some(e => e.target === targetId && e.type === "temporal");
+
       if (!hasTemporal) {
         const edge: SessionEdge = {
-          from: fromId,
-          to: toId,
+          source: sourceId,
+          target: targetId,
+          from: sourceId,
+          to: targetId,
           type: "temporal",
+          weight: 1.0,
           strength: 1.0,
           createdAt: Date.now(),
           context: "chronological successor"
@@ -98,30 +129,48 @@ export class SessionGraph {
         changed = true;
       }
     }
+
     if (changed) {
       await this.persistEdges();
     }
   }
 
-  async addSession(node: Omit<SessionNode, "id" | "timestamp"> & { id?: string; timestamp?: number }): Promise<SessionNode> {
+  async addSession(
+    node: Omit<SessionNode, "id" | "timestamp"> & { id?: string; timestamp?: number }
+  ): Promise<SessionNode> {
+    await this.init();
+    
     const fullNode: SessionNode = {
       ...node,
       id: node.id || `session_${Date.now()}`,
       timestamp: node.timestamp || Date.now(),
     };
+    
     this.nodes.set(fullNode.id, fullNode);
     await this.appendNode(fullNode);
 
     const prevSession = this.getMostRecentSessionBefore(fullNode.timestamp);
     if (prevSession) {
-      await this.addEdge({
-        from: prevSession.id,
-        to: fullNode.id,
-        type: "temporal",
-        strength: 1.0,
-        context: "chronological successor"
-      });
+      const existing = this.edges.get(prevSession.id) || [];
+      const hasTemporal = existing.some(e => e.target === fullNode.id && e.type === "temporal");
+      
+      if (!hasTemporal) {
+        const edge: SessionEdge = {
+          source: prevSession.id,
+          target: fullNode.id,
+          from: prevSession.id,
+          to: fullNode.id,
+          type: "temporal",
+          weight: 1.0,
+          strength: 1.0,
+          createdAt: Date.now(),
+          context: "chronological successor"
+        };
+        this.addEdgeInternal(edge);
+        await this.persistEdges();
+      }
     }
+
     return fullNode;
   }
 
@@ -132,17 +181,48 @@ export class SessionGraph {
     return sessions[0];
   }
 
-  async addEdge(edge: Omit<SessionEdge, "createdAt">): Promise<void> {
-    const fullEdge: SessionEdge = { ...edge, createdAt: Date.now() };
-    this.addEdgeInternal(fullEdge);
-    await this.appendEdge(fullEdge);
+  // Legacy API for backward compatibility
+  async addEdge(edge: Omit<LegacySessionEdge, "createdAt">): Promise<void> {
+    await this.init();
+    const weight = edge.strength ?? 0.5;
+    const edgeData: SessionEdge = {
+      source: edge.from,
+      target: edge.to,
+      from: edge.from,
+      to: edge.to,
+      type: edge.type,
+      weight,
+      strength: weight,
+      createdAt: Date.now(),
+      context: edge.context
+    };
+    this.addEdgeInternal(edgeData);
+    await this.appendEdge(edgeData);
+  }
+
+  async linkSessions(sourceId: string, targetId: string, weight: number, type: SessionEdge["type"] = "causal", context?: string): Promise<void> {
+    await this.init();
+    const edge: SessionEdge = {
+      source: sourceId,
+      target: targetId,
+      from: sourceId,
+      to: targetId,
+      type,
+      weight,
+      strength: weight,
+      createdAt: Date.now(),
+      context
+    };
+    this.addEdgeInternal(edge);
+    await this.appendEdge(edge);
   }
 
   private addEdgeInternal(edge: SessionEdge): void {
-    if (!this.edges.has(edge.from)) {
-      this.edges.set(edge.from, []);
+    const source = edge.source || edge.from!;
+    if (!this.edges.has(source)) {
+      this.edges.set(source, []);
     }
-    this.edges.get(edge.from)!.push(edge);
+    this.edges.get(source)!.push(edge);
   }
 
   private async appendNode(node: SessionNode): Promise<void> {
@@ -169,60 +249,77 @@ export class SessionGraph {
     if (!this.loaded) {
       throw new Error("SessionGraph not initialized. Call init() first.");
     }
-    const { startId, depth, types = ["temporal", "thematic", "goal", "causal"], minStrength = 0.5 } = options;
+
+    const minWeight = options.minWeight ?? options.minStrength ?? 0.5;
+    const { startId, depth, types = ["temporal", "thematic", "goal", "causal"] } = options;
     const visited = new Set<string>();
     const results: SessionNode[] = [];
     const queue: Array<{ id: string; depth: number }> = [{ id: startId, depth: 0 }];
+
     visited.add(startId);
 
     while (queue.length > 0) {
       const current = queue.shift()!;
       const node = this.nodes.get(current.id);
       if (!node) continue;
+
       if (current.depth > 0) {
         results.push(node);
       }
+
       if (current.depth >= depth) continue;
 
       const edges = this.edges.get(current.id) || [];
       for (const edge of edges) {
         if (!types.includes(edge.type)) continue;
-        if (edge.strength < minStrength) continue;
-        if (visited.has(edge.to)) continue;
+        const edgeWeight = edge.weight ?? edge.strength ?? 0;
+        if (edgeWeight < minWeight) continue;
+        const target = edge.target || edge.to!;
+        if (visited.has(target)) continue;
+
         const alreadyFound = results.length;
-        if (alreadyFound >= 3 && edge.strength < 0.8) continue;
-        visited.add(edge.to);
-        queue.push({ id: edge.to, depth: current.depth + 1 });
+        if (alreadyFound >= 3 && edgeWeight < 0.8) continue;
+
+        visited.add(target);
+        queue.push({ id: target, depth: current.depth + 1 });
       }
     }
+
     return results;
   }
 
   findByTheme(theme: string, limit: number = 5): SessionNode[] {
     const matches: Array<{ node: SessionNode; score: number }> = [];
+
     for (const node of this.nodes.values()) {
       let score = 0;
+
       for (const tag of node.tags) {
         if (tag.toLowerCase().includes(theme.toLowerCase())) {
           score += 2;
         }
       }
+
       for (const goal of node.goals) {
         if (goal.toLowerCase().includes(theme.toLowerCase())) {
           score += 1.5;
         }
       }
+
       if (node.summary.toLowerCase().includes(theme.toLowerCase())) {
         score += 1;
       }
+
       if (score > 0) {
         matches.push({ node, score });
       }
     }
+
     matches.sort((a, b) => {
       if (a.score !== b.score) return b.score - a.score;
       return b.node.timestamp - a.node.timestamp;
     });
+
     return matches.slice(0, limit).map(m => m.node);
   }
 
@@ -241,6 +338,7 @@ export class SessionGraph {
     const allSessions = Array.from(this.nodes.values()).sort((a, b) => a.timestamp - b.timestamp);
     const targetIndex = allSessions.findIndex(s => s.id === sessionId);
     if (targetIndex === -1) return [];
+
     const start = Math.max(0, targetIndex - before);
     const end = Math.min(allSessions.length, targetIndex + after + 1);
     return allSessions.slice(start, end);
@@ -258,5 +356,28 @@ export class SessionGraph {
 
   getAllSessions(): SessionNode[] {
     return Array.from(this.nodes.values()).sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  getGraph(): GraphData {
+    const allEdges: SessionEdge[] = [];
+    for (const edgeList of this.edges.values()) {
+      allEdges.push(...edgeList);
+    }
+    return {
+      nodes: Array.from(this.nodes.values()),
+      edges: allEdges
+    };
+  }
+
+  async clear(): Promise<void> {
+    try {
+      await fs.unlink(this.sessionsFile);
+    } catch { /* ignore */ }
+    try {
+      await fs.unlink(this.edgesFile);
+    } catch { /* ignore */ }
+    this.nodes.clear();
+    this.edges.clear();
+    this.loaded = false;
   }
 }
