@@ -11,3 +11,5 @@ export { GraphStrategy } from "./graph";
 export { RawStrategy } from "../graph-strategy";
 export { HybridStrategy } from "./hybrid-strategy";
 export { LUVAwareColdStartStrategy } from "./luv-coldstart";
+export { MultiFactorStrategy, type SessionPhase, PHASED_BOOSTS } from "./multi-factor";
+export { LUVGraphStrategy, type SessionPhase as LUVSessionPhase } from "./luv-graph";
