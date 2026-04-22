@@ -80,7 +80,7 @@ describe("SurpriseDetector", () => {
   describe("Surprise Calculation", () => {
     it("should give high novelty to technical first-time content", () => {
       const msg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "Critical insight: JWT implementation requires RS256 signing with refreshTokenRotation and proper auth middleware validation"
       };
 
@@ -92,7 +92,7 @@ describe("SurpriseDetector", () => {
 
     it("should give low novelty to generic responses", () => {
       const msg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "Okay, I understand. The weather today is sunny and warm."
       };
 
@@ -103,11 +103,11 @@ describe("SurpriseDetector", () => {
 
     it("should reduce novelty on repeated content", () => {
       const msg1: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "JWT tokens use RS256 algorithm for authentication.",
       };
       const msg2: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "JWT tokens use RS256 algorithm for authentication.",
       };
 
@@ -122,14 +122,14 @@ describe("SurpriseDetector", () => {
     it("should give partial novelty to mixed content", () => {
       // First, populate the model
       const firstMsg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "JWT and database setup completed. Use the auth middleware."
       };
       detector.calculateSurprise(firstMsg, true);
 
       // Second message has some new, some old
       const secondMsg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "JWT validation requires RSA public key verification. Database schema needs updates."
       };
       const surprise = detector.calculateSurprise(secondMsg, false); // Don't update
@@ -140,7 +140,7 @@ describe("SurpriseDetector", () => {
 
     it("should handle empty messages gracefully", () => {
       const msg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: ""
       };
 
@@ -153,7 +153,7 @@ describe("SurpriseDetector", () => {
     it("should detect domain novelty separately from technical novelty", () => {
       // First message about auth
       const authMsg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "JWT tokens and session management are auth concerns."
       };
       const authSurprise = detector.calculateSurprise(authMsg, true);
@@ -161,7 +161,7 @@ describe("SurpriseDetector", () => {
 
       // Second message about database (new domain)
       const dbMsg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "SQL queries and database indexes are important for performance."
       };
       const dbSurprise = detector.calculateSurprise(dbMsg, false);
@@ -172,9 +172,9 @@ describe("SurpriseDetector", () => {
   describe("Session State Management", () => {
     it("should track session concepts across multiple messages", () => {
       const messages: Message[] = [
-        { role: "assistant" as const, content: "JWT authentication setup" },
-        { role: "assistant" as const, content: "Database schema migration" },
-        { role: "assistant" as const, content: "API endpoint configuration" },
+        { role: "assistant" as const as const, content: "JWT authentication setup" },
+        { role: "assistant" as const as const, content: "Database schema migration" },
+        { role: "assistant" as const as const, content: "API endpoint configuration" },
       ];
 
       for (const msg of messages) {
@@ -190,7 +190,7 @@ describe("SurpriseDetector", () => {
 
     it("should reset session state", () => {
       detector.calculateSurprise(
-        { role: "assistant" as const, content: "JWT tokens" },
+        { role: "assistant" as const as const, content: "JWT tokens" },
         true
       );
 
@@ -204,7 +204,7 @@ describe("SurpriseDetector", () => {
 
     it("should detect domain coverage", () => {
       detector.calculateSurprise(
-        { role: "assistant" as const, content: "JWT auth" },
+        { role: "assistant" as const as const, content: "JWT auth" },
         true
       );
 
@@ -215,7 +215,7 @@ describe("SurpriseDetector", () => {
 
   describe("Edge Cases", () => {
     it("should handle very short messages", () => {
-      const msg: Message = { role: "assistant" as const, content: "Ok" };
+      const msg: Message = { role: "assistant" as const as const, content: "Ok" };
       const surprise = detector.calculateSurprise(msg);
       
       expect(surprise.noveltyScore).toBeDefined();
@@ -224,7 +224,7 @@ describe("SurpriseDetector", () => {
 
     it("should handle code-heavy messages", () => {
       const msg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: `
           import { validateToken } from './auth';
           import { Database } from './db';
@@ -248,7 +248,7 @@ describe("SurpriseDetector", () => {
 
     it("should not break on special characters", () => {
       const msg: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "API [key:secret] auth_token! @database? #config"
       };
 
@@ -262,7 +262,7 @@ describe("SurpriseDetector", () => {
   describe("Real-World Scenarios", () => {
     it("Session 22 scenario: JWT insight should have high novelty", () => {
       const jwtInsight: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "Critical insight: JWT authentication requires RS256 signing with refreshTokenRotation. We decided to implement proper auth middleware with session validation. Key constraint: must integrate with existing user management."
       };
 
@@ -276,12 +276,12 @@ describe("SurpriseDetector", () => {
     it("Session 22 scenario: Weather response should have low novelty", () => {
       // First populate with JWT content
       detector.calculateSurprise(
-        { role: "assistant" as const, content: "JWT tokens auth" },
+        { role: "assistant" as const as const, content: "JWT tokens auth" },
         true
       );
 
       const weatherResponse: Message = {
-        role: "assistant",
+        role: "assistant" as const,
         content: "Let me check that for you. The weather today is sunny and warm."
       };
 
@@ -295,12 +295,12 @@ describe("SurpriseDetector", () => {
       detector.reset();
 
       // Acknowledge responses
-      const ack1 = { role: "assistant" as const, content: "Ok, I understand." };
-      const ack2 = { role: "assistant" as const, content: "Got it, thanks." };
+      const ack1 = { role: "assistant" as const as const, content: "Ok, I understand." };
+      const ack2 = { role: "assistant" as const as const, content: "Got it, thanks." };
       
       // Technical content
       const technical = { 
-        role: "assistant", 
+        role: "assistant" as const, 
         content: "OAuth implementation requires client_id and client_secret parameters." 
       };
 
