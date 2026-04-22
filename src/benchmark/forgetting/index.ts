@@ -17,3 +17,9 @@ export * from "./capsule-forgetting-integration";
 export * from "./unified-retention";
 export * from "./integration-adapter";
 export * from "./live-integration";
+// High-Pressure Stress Testing
+export { runHighPressureTest, PRESSURE_LEVELS, generateMemories } from "./high-pressure";
+export type { PressureResult, StressReport, PressureLevel, MemoryProfile } from "./high-pressure";
+// Blind Taste Test for Live vs Synthetic Utilization
+export { runBlindTasteTest, generateTestData } from "./blind-taste-test";
+export type { TasteTestResult, BlindTasteReport } from "./blind-taste-test";
