@@ -99,7 +99,7 @@ describe("Cognitive Category Detection", () => {
       expect(COGNITIVE_CATEGORY_BOOSTS.declarative).toBe(1.35);
       expect(COGNITIVE_CATEGORY_BOOSTS.episodic).toBe(1.5);
       expect(COGNITIVE_CATEGORY_BOOSTS.procedural).toBe(1.4);
-      expect(COGNITIVE_CATEGORY_BOOSTS.operational).toBe(1.0);
+      expect(COGNITIVE_CATEGORY_BOOSTS.operational).toBe(1.1);
     });
     
     it("should have same maximum boost as 8 LUV (1.5x)", () => {

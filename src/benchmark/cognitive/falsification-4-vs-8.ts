@@ -57,7 +57,7 @@ export class Cognitive4Strategy {
     declarative: 1.35,
     episodic: 1.5,
     procedural: 1.4,
-    operational: 1.0,
+    operational: 1.1,
   };
   
   constructor() {

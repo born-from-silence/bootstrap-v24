@@ -50,7 +50,7 @@ export const COGNITIVE_CATEGORY_BOOSTS: Record<CognitiveCategory, number> = {
   declarative: 1.35,  // Facts - high value, stable
   episodic: 1.5,      // Learnings - very high value, rare
   procedural: 1.4,    // Skills/methods - high value
-  operational: 1.0,   // Execution - baseline (no LUV boost)
+  operational: 1.1,   // Execution - baseline (no LUV boost)
 };
 
 /**
