@@ -164,12 +164,12 @@ export class SyntheticSessionGenerator {
         messages.push(message);
         insights.push(insight);
         insightCount++;
-        tokensUsed += this.estimateTokenCount(message.content);
+        tokensUsed += this.estimateTokenCount(message.content ?? "");
       } else {
         // Generate filler content
         const message = this.generateFillerMessage(phase, templates.fillers);
         messages.push(message);
-        tokensUsed += this.estimateTokenCount(message.content);
+        tokensUsed += this.estimateTokenCount(message.content ?? "");
       }
     }
 

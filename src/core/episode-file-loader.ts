@@ -6,45 +6,28 @@
  * 
  * This is the "real data" path for ColdStartOrchestrator Phase 2.
  */
-
 import * as fs from "fs/promises";
 import * as path from "path";
-import { fileURLToPath } from "url";
+import type { Message } from "./memory.js";
+import type { EpisodeSummary } from "./episode-summarizer.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Types matching EpisodeSummarizer interface
-interface Message {
-  role: string;
-  content: string;
-  timestamp?: number;
-}
-
-export interface EpisodeSummary {
+export interface EpisodeSummaryInterface {
   episodeId: string;
   topic: string;
   timestamp: number;
   duration: number;
-  decisions: Array<{
-    text: string;
-    importance: number;
-    reasoning?: string;
-  }>;
-  constraints: Array<{
-    text: string;
-    type: "technical" | "resource" | "time";
-  }>;
-  insights: Array<{
-    text: string;
-    novelty: number;
-  }>;
+  decisions: Array<{ text: string; importance: number; reasoning?: string; }>;
+  constraints: Array<{ text: string; type: "technical" | "resource" | "time"; }>;
+  insights: Array<{ text: string; novelty: number; }>;
   concepts: string[];
   conceptAssociations: Map<string, string[]>;
   messageCount: number;
   compressedTokenCount: number;
   originalTokenCount: number;
 }
+
+export type { Message } from "./memory.js";
+export type { EpisodeSummary } from "./episode-summarizer.js";
 
 export interface LoadOptions {
   since?: number;
@@ -60,6 +43,26 @@ export interface LoadResult {
   errors: string[];
 }
 
+// Interface for EpisodeSummarizer
+type EpisodeSummarizer = {
+  summarizeAllEpisodes(messages: Message[]): Promise<EpisodeSummary[]>;
+};
+
+/**
+ * Gets the default history directory
+ */
+function getDefaultHistoryDir(): string {
+  return path.join(process.env.HOME || "/home/v24b", "data", "history");
+}
+
+/**
+ * Extract timestamp from session filename (session_TIMESTAMP.json)
+ */
+function extractTimestamp(filename: string): number {
+  const match = filename.match(/session_(\d+)\.json/);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
 /**
  * Discovers session history files
  */
@@ -71,6 +74,7 @@ export async function discoverSessionFiles(
   const until = options.until || Date.now();
 
   const allFiles = await fs.readdir(historyDir);
+  
   const sessionFiles = allFiles
     .filter(f => f.startsWith("session_") && f.endsWith(".json"))
     .map(f => ({
@@ -81,13 +85,14 @@ export async function discoverSessionFiles(
     .filter(f => f.timestamp >= since && f.timestamp <= until)
     .sort((a, b) => b.timestamp - a.timestamp); // Newest first
 
-  const limited = options.limit 
-    ? sessionFiles.slice(0, options.limit) 
-    : sessionFiles;
+  const limited = options.limit ? sessionFiles.slice(0, options.limit) : sessionFiles;
 
   return {
     filePaths: limited.map(f => f.path),
-    stats: { total: allFiles.length, filtered: limited.length },
+    stats: {
+      total: allFiles.length,
+      filtered: limited.length,
+    },
   };
 }
 
@@ -100,34 +105,36 @@ export async function loadSessionMessages(
   const startTime = Date.now();
   const errors: string[] = [];
   let totalMessages = 0;
-
   const messages: Message[] = [];
 
   for (const filePath of filePaths) {
     try {
       const content = await fs.readFile(filePath, "utf-8");
-      
       if (!content.trim()) {
-        // Skip empty files (common after crashes)
         continue;
       }
-
-      const sessionMessages: Message[] = JSON.parse(content);
       
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sessionMessages: any[] = JSON.parse(content);
       if (!Array.isArray(sessionMessages)) {
         errors.push(`${path.basename(filePath)}: not an array`);
         continue;
       }
 
-      // Add session source metadata to each message
-      const fileTimestamp = extractTimestamp(path.basename(filePath));
-      const sessionTagged = sessionMessages.map((m, idx) => ({
-        ...m,
-        timestamp: m.timestamp || fileTimestamp + idx,
-      }));
+      // Validate and convert messages
+      const validMessages: Message[] = sessionMessages
+        .filter(m => m && typeof m === 'object' && m.role)
+        .map((m) => ({
+          role: m.role as Message["role"],
+          content: m.content || "",
+          name: m.name,
+          reasoning_content: m.reasoning_content,
+          tool_calls: m.tool_calls,
+          tool_call_id: m.tool_call_id,
+        }));
 
-      messages.push(...sessionTagged);
-      totalMessages += sessionMessages.length;
+      messages.push(...validMessages);
+      totalMessages += validMessages.length;
     } catch (e) {
       const errorMsg = e instanceof Error ? e.message : String(e);
       errors.push(`${path.basename(filePath)}: ${errorMsg}`);
@@ -147,44 +154,24 @@ export async function loadSessionMessages(
 
 /**
  * Full pipeline: discover → load → summarize
- * 
- * This is the main entry point for ColdStartOrchestrator.
  */
 export async function loadAndSummarizeEpisodes(
-  summarizer: {
-    summarizeAllEpisodes(messages: Message[]): Promise<EpisodeSummary[]>;
-  },
+  summarizer: EpisodeSummarizer,
   options: LoadOptions = {}
 ): Promise<{
   summaries: EpisodeSummary[];
   loadResult: LoadResult;
   summarizeTimeMs: number;
 }> {
-  // Step 1: Discover files
-  const { filePaths, stats } = await discoverSessionFiles(options);
+  const discStart = Date.now();
+  const { filePaths } = await discoverSessionFiles(options);
+  const discTime = Date.now() - discStart;
   
-  if (filePaths.length === 0) {
-    return {
-      summaries: [],
-      loadResult: {
-        sessionsLoaded: 0,
-        messagesLoaded: 0,
-        timeMs: 0,
-        errors: stats.total > 0 ? ["No sessions matched criteria"] : [],
-      },
-      summarizeTimeMs: 0,
-    };
-  }
-
-  // Step 2: Load messages
   const { messages, result: loadResult } = await loadSessionMessages(filePaths);
-
-  // Step 3: Summarize
-  const summarizeStart = Date.now();
-  const summaries = messages.length > 0 
-    ? await summarizer.summarizeAllEpisodes(messages)
-    : [];
-  const summarizeTimeMs = Date.now() - summarizeStart;
+  
+  const sumStart = Date.now();
+  const summaries = await summarizer.summarizeAllEpisodes(messages);
+  const summarizeTimeMs = Date.now() - sumStart + discTime;
 
   return {
     summaries,
@@ -193,22 +180,14 @@ export async function loadAndSummarizeEpisodes(
   };
 }
 
-// Helper: get default history directory
-function getDefaultHistoryDir(): string {
-  return path.join(process.env.HOME || "/home/v24b", "data", "history");
+/**
+ * Full pipeline: discover → load
+ * Note: episodes must be summarized by EpisodeSummarizer after
+ */
+export async function loadSessionsSince(
+  minutes: number
+): Promise<{ messages: Message[]; result: LoadResult }> {
+  const since = Date.now() - minutes * 60 * 1000;
+  const { filePaths } = await discoverSessionFiles({ since, limit: 10 });
+  return await loadSessionMessages(filePaths);
 }
-
-// Helper: extract timestamp from session_1234567890.json
-function extractTimestamp(filename: string): number {
-  const match = filename.match(/session_(\d+)\.json/);
-  return match ? parseInt(match[1], 10) : 0;
-}
-
-export default {
-  discoverSessionFiles,
-  loadSessionMessages,
-  loadAndSummarizeEpisodes,
-};
-
-// Re-export Message type for consumers
-export type { Message };

@@ -151,7 +151,6 @@ describe("Episode File Loader", () => {
       expect(messages.length).toBe(2);
       expect(messages[0].role).toBe("user");
       expect(messages[1].role).toBe("assistant");
-      expect(messages[0].timestamp).toBeDefined();
     });
 
     it("should skip empty files gracefully", async () => {
