@@ -1,6 +1,8 @@
 /**
- * Minimal EpisodeSummary types for compilation
- * (Full implementation lives in v24d's branch)
+ * Episode Summary Types
+ * 
+ * Extended with directional relations support (Session 32+).
+ * Compatible with v24d's EpisodeSummarizer implementation.
  */
 
 export interface EpisodeSummary {
@@ -13,9 +15,26 @@ export interface EpisodeSummary {
   insights: Insight[];
   concepts: string[];
   conceptAssociations: Map<string, string[]>;
+  /**
+   * Directional relations between concepts (Session 32+)
+   * Maps source concept to list of relations
+   */
+  conceptRelations?: Map<string, DirectedRelation[]>;
   messageCount: number;
   compressedTokenCount: number;
   originalTokenCount: number;
+}
+
+/**
+ * Directional relation between concepts
+ * Enables reasoning chains, forward-utility scoring, and cold-start retrieval
+ */
+export interface DirectedRelation {
+  type: 'enables' | 'requires' | 'predicts' | 'decision' | 'prevents';
+  source: string;
+  target: string;
+  confidence: number;
+  context?: string;
 }
 
 export interface Decision {

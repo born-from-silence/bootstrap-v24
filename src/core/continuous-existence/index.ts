@@ -34,3 +34,12 @@ export type {
   ExtractedDependency,
   PatternRule
 } from "./dependency-extractor";
+
+// Session 40: Signal Aggregator - bridges ConfidenceSignals to expectedInfluence
+export { SignalAggregator, DEFAULT_AGGREGATION_CONFIG } from "./signal-aggregator";
+export type { 
+  ConfidenceSignals as AggregatorSignals,
+  CalibratedInfluence, 
+  AggregationConfig,
+  CalibratedInfluence as SignalAggregatorOutput 
+} from "./signal-aggregator";
