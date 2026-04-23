@@ -399,3 +399,15 @@ export class EpisodeSummarizer {
 }
 
 export default EpisodeSummarizer;
+
+/**
+ * Directed Relation - Directional relationships between concepts
+ * Added for reasoning delta benchmark integration
+ */
+export interface DirectedRelation {
+  type: "enables" | "requires" | "predicts" | "decision" | "constraint" | "related";
+  source?: string;
+  target?: string;
+  confidence: number;
+  context?: string;
+}

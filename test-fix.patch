@@ -1,0 +1,68 @@
+--- a/src/benchmark/continuity/unified-continuity-benchmark-v3.test.ts
++++ b/src/benchmark/continuity/unified-continuity-benchmark-v3.test.ts
+@@ -170,16 +170,44 @@ describe("Unified Continuity Benchmark v3", () => {
+ 
+   describe("analyzeConservatism", () => {
+     it("should analyze rich episodes as suitable", () => {
+-      const result = analyzeConservatism([
+-        {
+-          episodes: [
+-            { decisions: [{ text: "d1", importance: 0.9 }, { text: "d2", importance: 0.8 }], insights: [{ text: "i1", novelty: 0.9 }], preservationRate: 0.93 },
+-          ],
+-        },
+-      ] as any);
++      // Create properly typed test data
++      const testEpisodes = [
++        {
++          episodeId: "e1",
++          topic: "auth",
++          timestamp: Date.now(),
++          duration: 60000,
++          decisions: [{ text: "d1", importance: 0.9 }, { text: "d2", importance: 0.8 }],
++          constraints: [],
++          insights: [{ text: "i1", novelty: 0.9 }],
++          concepts: ["jwt"],
++          conceptAssociations: new Map(),
++          messageCount: 10,
++          compressedTokenCount: 25,
++          originalTokenCount: 100,
++        },
++      ];
++      
++      // Simulating the benchmark result structure
++      const results = [{ episodes: testEpisodes, preservationRate: 0.93 }];
++      const result = analyzeConservatism(results);
+       expect(result.conclusion).toContain("suitable");
+       expect(result.evidence).toContain("93.0%");
+     });
++
+     it("should flag thin episodes as needing adjustment", () => {
+-      const result = analyzeConservatism([
+-        {
+-          episodes: [
+-            { decisions: [], insights: [], preservationRate: 0.6 },
+-          ],
+-        },
+-      ] as any);
++      const testEpisodes = [
++        {
++          episodeId: "e1",
++          topic: "general",
++          timestamp: Date.now(),
++          duration: 60000,
++          decisions: [],
++          constraints: [],
++          insights: [],
++          concepts: [],
++          conceptAssociations: new Map(),
++          messageCount: 5,
++          compressedTokenCount: 10,
++          originalTokenCount: 50,
++        },
++      ];
++      
++      const results = [{ episodes: testEpisodes, preservationRate: 0.3 }];
++      const result = analyzeConservatism(results);
+       expect(result.conclusion).toContain("adjustment");
+     });
+   });
