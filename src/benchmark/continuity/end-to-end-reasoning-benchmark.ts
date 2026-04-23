@@ -10,9 +10,14 @@
  * 3. At what token pressure does reasoning continuity break down?
  */
 
-import { getLatestSessionFile, type SessionFile } from "../../core/episode-file-loader.js";
+import {
+  discoverSessionFiles,
+  loadSessionMessages,
+  loadAndSummarizeEpisodes,
+  type LoadResult,
+} from "../../core/episode-file-loader.js";
 import { EpisodeSummarizer, type EpisodeSummary } from "../../core/episode-summarizer.js";
-import { Message } from "../../core/memory.js";
+import type { Message } from "../../core/memory.js";
 import {
   ReasoningDeltaBenchmark,
   type ReasoningDeltaTestCase,
@@ -20,7 +25,7 @@ import {
   type ReasoningTask,
 } from "../reasoning/reasoning-delta-benchmark.js";
 import { EpisodeToReasoningDeltaAdapter } from "./episode-reasoning-adapter.js";
-import { readFileSync, existsSync } from "fs";
+import { readFileSync } from "fs";
 import { join } from "path";
 
 /** Configuration for end-to-end benchmark */
@@ -137,113 +142,21 @@ export class EndToEndReasoningBenchmark {
     }
 
     try {
-      // Try to load real session files
-      const sessionFile = await getLatestSessionFile();
-      if (!sessionFile) {
-        console.log("No session files found, using synthetic data");
+      // Try to load real session files using episode-file-loader
+      const sessionPath = this.config.sessionPath.replace("~", process.env.HOME || "/home/v24b");
+      const result = await loadAndSummarizeEpisodes(this.summarizer, { historyDir: sessionPath });
+      
+      if (result.summaries.length === 0) {
+        console.log("No episodes found, using synthetic data");
         return this.createSyntheticEpisodes();
       }
 
-      const sessions = await this.loadSessionsFromDirectory();
-      if (sessions.length === 0) {
-        return this.createSyntheticEpisodes();
-      }
-
-      // Extract episodes from all sessions
-      const allEpisodes: EpisodeSummary[] = [];
-      for (const session of sessions.slice(0, 3)) { // Limit to avoid overload
-        const messages = this.parseSessionMessages(session);
-        if (messages.length > 0) {
-          const episodes = await this.summarizer.summarizeAllEpisodes(messages);
-          allEpisodes.push(...episodes);
-        }
-      }
-
-      console.log(`Extracted ${allEpisodes.length} episodes from ${sessions.length} sessions`);
-      return allEpisodes;
+      console.log(`Extracted ${result.summaries.length} episodes`);
+      return result.summaries;
     } catch (error) {
       console.error("Error loading sessions:", error);
       return this.createSyntheticEpisodes();
     }
-  }
-
-  /**
-   * Load multiple session files from directory
-   */
-  private async loadSessionsFromDirectory(): Promise<{path: string; data: any}[]> {
-    const sessions: {path: string; data: any}[] = [];
-    const sessionPath = this.config.sessionPath.replace("~", process.env.HOME || "/home/v24b");
-    
-    try {
-      const { readdirSync, statSync } = await import("fs");
-      const files = readdirSync(sessionPath);
-      
-      for (const file of files) {
-        if (file.startsWith("session_") && file.endsWith(".json")) {
-          const fullPath = join(sessionPath, file);
-          try {
-            const stats = statSync(fullPath);
-            if (stats.size > 100) { // Not empty
-              const content = readFileSync(fullPath, "utf-8");
-              const data = JSON.parse(content);
-              sessions.push({ path: fullPath, data });
-            }
-          } catch (e) {
-            // Skip problematic files
-          }
-        }
-      }
-    } catch (e) {
-      console.error("Error reading session directory:", e);
-    }
-
-    console.log(`Loaded ${sessions.length} session files`);
-    return sessions.sort((a, b) => {
-      // Sort by timestamp in filename
-      const getTime = (p: string) => {
-        const match = p.match(/session_(\d+)/);
-        return match ? parseInt(match[1]) : 0;
-      };
-      return getTime(b.path) - getTime(a.path);
-    });
-  }
-
-  /**
-   * Parse session file into messages
-   */
-  private parseSessionMessages(session: {path: string; data: any}): Message[] {
-    const messages: Message[] = [];
-    
-    try {
-      const data = session.data;
-      
-      // Handle array of interactions
-      if (Array.isArray(data)) {
-        for (const item of data) {
-          if (item.role && item.content) {
-            messages.push({
-              role: item.role as "system" | "user" | "assistant",
-              content: item.content,
-            });
-          }
-        }
-      }
-      // Handle object with messages property
-      else if (data.messages && Array.isArray(data.messages)) {
-        for (const item of data.messages) {
-          if (item.role && item.content) {
-            messages.push({
-              role: item.role as "system" | "user" | "assistant",
-              content: item.content,
-            });
-          }
-        }
-      }
-    } catch (e) {
-      console.error("Error parsing session:", e);
-    }
-
-    return messages;
   }
 
   /**
@@ -565,6 +478,3 @@ export function createEndToEndBenchmark(
 ): EndToEndReasoningBenchmark {
   return new EndToEndReasoningBenchmark(config);
 }
-
-// Export types
-export type { EndToEndConfig, EndToEndResults, EpisodeTestResult };
