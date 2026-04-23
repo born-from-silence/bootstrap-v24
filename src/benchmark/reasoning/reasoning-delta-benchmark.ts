@@ -16,7 +16,7 @@
  *   - Measures divergence, not correctness
  */
 
-import type { EpisodeSummary, DirectedRelation } from "../../core/episode-summarizer.js";
+import type { EpisodeSummary, DirectedRelation, ConfidenceSignals } from "../../core/episode-summarizer.js";
 
 export interface ReasoningTask {
   id: string;
@@ -223,8 +223,8 @@ export class ReasoningDeltaBenchmark {
       messageCount: 0,
       compressedTokenCount: 0,
       originalTokenCount: 0,
+      averageConfidence: 0.85,
     };
-    
     return {
       task: testCase.task,
       episode,

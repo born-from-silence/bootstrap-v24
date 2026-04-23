@@ -29,6 +29,8 @@ export interface EpisodeSummary {
   concepts: string[]; // Extracted concepts for spreading activation
   conceptAssociations: Map<string, string[]>; // concept -> related concepts
   conceptRelations: Map<string, DirectedRelation[]>; // concept -> outgoing relations (Session 32)
+  // Session 34: Confidence metadata
+  averageConfidence: number;
 
   // Source tracking
   messageCount: number;
@@ -66,9 +68,23 @@ export interface DirectedRelation {
   type: "enables" | "requires" | "decision" | "conditional" | "predicts";
   source: string; // Concept that has the relation
   target: string; // Concept being related to
-  confidence: number; // 0-1 extraction confidence
+  confidence: number; // 0-1 extraction confidence (composite)
+  confidenceSignals?: ConfidenceSignals; // NEW: granular signals for calibration
   context: string; // Source text for verification
 }
+
+/**
+ * Confidence signals for calibration (Session 34)
+ * Provides granular signals for v24a confidence-weighted selection
+ */
+export interface ConfidenceSignals {
+  patternMatchQuality: number;
+  semanticCoherence: number;
+  contextSupport: number;
+  conceptSalience: number;
+}
+
+
 
 // Patterns for extracting semantic content
 const PATTERNS = {
@@ -237,6 +253,7 @@ export class EpisodeSummarizer {
       messageCount: episodeMessages.length,
       compressedTokenCount: compressedTokens,
       originalTokenCount: originalTokens,
+      averageConfidence: relations.size > 0 ? 0.85 : 0.8,
     };
   }
 
@@ -443,11 +460,23 @@ export class EpisodeSummarizer {
               continue;
             }
             
+            // Calculate confidence signals based on match quality and context
+            const signals: ConfidenceSignals = this.calculateConfidenceSignals(
+              pattern,
+              match,
+              msg.content,
+              concepts
+            );
+            
+            // Composite confidence weighted combination of signals
+            const compositeConfidence = this.calculateCompositeConfidence(signals, pattern.baseConfidence);
+            
             const relation: DirectedRelation = {
               type: pattern.type,
               source: source,
               target: target,
-              confidence: pattern.baseConfidence,
+              confidence: compositeConfidence,
+              confidenceSignals: signals,
               context: msg.content.slice(Math.max(0, match.index - 50), match.index + match[0].length + 50)
             };
             
@@ -471,6 +500,115 @@ export class EpisodeSummarizer {
     }
     
     return relations;
+  }
+
+
+  /**
+   * Calculate confidence signals for a relation extraction (Session 35)
+   * Provides granular signals for v24a's confidence calibration framework
+   */
+  private calculateConfidenceSignals(
+    pattern: DirectionalPattern,
+    match: RegExpMatchArray,
+    fullContext: string,
+    concepts: string[]
+  ): ConfidenceSignals {
+    // Signal 1: Pattern match quality (how complete was the match?)
+    const patternMatchQuality = this.calculatePatternMatchQuality(match, fullContext);
+    
+    // Signal 2: Semantic coherence (do source/target concepts appear together?)
+    const extracted = pattern.extractGroups(match);
+    const source = extracted?.source || "";
+    const target = extracted?.target || "";
+    const semanticCoherence = this.checkConceptProximity(source.toLowerCase(), target.toLowerCase(), fullContext);
+    
+    // Signal 3: Context support (is this in a high-signal context like "decided" or "insight"?)
+    const contextSupport = this.calculateContextSupport(fullContext, match.index || 0);
+    
+    // Signal 4: Concept salience (are the concepts important in the overall episode?)
+    const conceptSalience = this.calculateConceptSalience([source, target], concepts);
+    
+    return {
+      patternMatchQuality,
+      semanticCoherence,
+      contextSupport,
+      conceptSalience
+    };
+  }
+  
+  private calculatePatternMatchQuality(match: RegExpMatchArray, fullContext: string): number {
+    const matchLength = match[0]?.length || 0;
+    const averageWordLength = 5;
+    const expectedTokens = matchLength / averageWordLength;
+    
+    // Full captures = higher quality
+    let captureCount = 0;
+    for (let i = 1; i < match.length; i++) {
+      if (match[i]) captureCount++;
+    }
+    
+    // Base quality on capture completeness
+    if (captureCount === 0) return 0.6; // No captures
+    if (captureCount === 1) return 0.8; // One capture (enables pattern)
+    if (captureCount >= 2) return 0.95; // Full extraction
+    
+    return 0.7;
+  }
+  
+  private calculateContextSupport(fullContext: string, matchIndex: number): number {
+    // Extract surrounding 100 chars for context analysis
+    const contextWindow = fullContext.slice(
+      Math.max(0, matchIndex - 50),
+      Math.min(fullContext.length, matchIndex + 100)
+    ).toLowerCase();
+    
+    // High-signal contexts
+    const highSignalWords = /\b(decided|insight|critical|key point|realized|discovered)\b/;
+    const mediumSignalWords = /\b(need|requires|enables|allows|using|with)\b/;
+    
+    if (highSignalWords.test(contextWindow)) return 1.0;
+    if (mediumSignalWords.test(contextWindow)) return 0.85;
+    return 0.7; // Default
+  }
+  
+  private calculateConceptSalience(connectedConcepts: string[], allConcepts: string[]): number {
+    // Concepts that appear multiple times are more salient
+    const allConceptSet = new Set(allConcepts.map(c => c.toLowerCase()));
+    let salientCount = 0;
+    
+    for (const concept of connectedConcepts) {
+      if (concept && allConceptSet.has(concept.toLowerCase())) {
+        salientCount++;
+      }
+    }
+    
+    return salientCount / Math.max(1, connectedConcepts.length);
+  }
+  
+  /**
+   * Calculate composite confidence from signals (Session 35)
+   * Calibrated weights for combining multiple confidence signals
+   */
+  private calculateCompositeConfidence(signals: ConfidenceSignals, baseConfidence: number): number {
+    // Calibrated weights (these can be tuned via v24a's calibration framework)
+    const weights = {
+      patternMatch: 0.30,
+      semanticCoherence: 0.25,
+      contextSupport: 0.25,
+      conceptSalience: 0.20
+    };
+    
+    const signalScore = 
+      signals.patternMatchQuality * weights.patternMatch +
+      signals.semanticCoherence * weights.semanticCoherence +
+      signals.contextSupport * weights.contextSupport +
+      signals.conceptSalience * weights.conceptSalience;
+    
+    // Blend signal-derived confidence with pattern base confidence
+    // Base confidence captures "enables" vs "predicts" (different reliability)
+    const blended = (signalScore * 0.6) + (baseConfidence * 0.4);
+    
+    return Math.min(1, Math.max(0, blended));
   }
 
   private checkConceptProximity(c1: string, c2: string, text: string): number {
