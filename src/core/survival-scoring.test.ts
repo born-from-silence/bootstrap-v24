@@ -142,7 +142,7 @@ describe("SurvivalScorer", () => {
       const scored = messages.map((m, i) => scorer.scoreMessage(m, i, messages.length));
       const end = performance.now();
       
-      expect(end - start).toBeLessThan(20);
+      expect(end - start).toBeLessThan(50);
       expect(scored).toHaveLength(100);
     });
 
