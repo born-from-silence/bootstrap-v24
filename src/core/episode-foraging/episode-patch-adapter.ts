@@ -6,8 +6,7 @@
  * 
  * Enables episode-aware foraging with semantic navigation.
  */
-
-import type { EpisodeSummary, Decision, Insight } from "../episode-summarizer";
+import type { EpisodeSummary, Decision, Insight } from "../episode-summary";
 import type { MemoryPatch } from "../cold-start/foraging-scorer";
 
 /**
@@ -37,23 +36,23 @@ export interface EpisodeMemoryPatch extends MemoryPatch {
 export function episodeToPatch(summary: EpisodeSummary): EpisodeMemoryPatch {
   // Build concept set from all semantic elements
   const concepts = new Set<string>(
-    summary.concepts.map(c => c.toLowerCase())
+    summary.concepts.map((c: string) => c.toLowerCase())
   );
   
   // Add decision text keywords
-  summary.decisions.forEach(d => {
+  summary.decisions.forEach((d: Decision) => {
     const keywords = extractKeywords(d.text);
-    keywords.forEach(k => concepts.add(k));
+    keywords.forEach((k: string) => concepts.add(k));
   });
   
-  // Add insight text keywords  
-  summary.insights.forEach(i => {
+  // Add insight text keywords
+  summary.insights.forEach((i: Insight) => {
     const keywords = extractKeywords(i.text);
-    keywords.forEach(k => concepts.add(k));
+    keywords.forEach((k: string) => concepts.add(k));
   });
 
-  const compressionRatio = summary.originalTokenCount > 0
-    ? summary.originalTokenCount / summary.compressedTokenCount
+  const compressionRatio = summary.originalTokenCount > 0 
+    ? summary.originalTokenCount / summary.compressedTokenCount 
     : 1.0;
 
   return {
@@ -89,28 +88,24 @@ export function calculateSemanticDistance(
   // Direct concept overlap (Jaccard similarity)
   const conceptsA = patchA.concepts;
   const conceptsB = patchB.concepts;
-  
   const intersection = new Set([...conceptsA].filter(x => conceptsB.has(x)));
   const union = new Set([...conceptsA, ...conceptsB]);
-  
   const jaccard = union.size > 0 ? intersection.size / union.size : 0;
 
   // Association overlap check
   let associationScore = 0;
   for (const [concept, related] of patchA.conceptAssociations.entries()) {
-    const relatedSet = new Set(related.map(r => r.toLowerCase()));
+    const relatedSet = new Set(related.map((r: string) => r.toLowerCase()));
     for (const bConcept of conceptsB) {
       if (relatedSet.has(bConcept) || patchB.conceptAssociations.has(bConcept)) {
         associationScore += 0.1; // Small bonus for association links
       }
     }
   }
-  associationScore = Math.min(associationScore, 0.5); // Cap at 0.5
+  associationScore = Math.min(associationScore, 0.5);
 
   // Topic similarity (exact match = 1.0, no match = 0.0)
-  const topicScore = patchA.episodeTopic.toLowerCase() === patchB.episodeTopic.toLowerCase() 
-    ? 1.0 
-    : 0.0;
+  const topicScore = patchA.episodeTopic.toLowerCase() === patchB.episodeTopic.toLowerCase() ? 1.0 : 0.0;
 
   // Combined similarity
   const similarity = (jaccard * 0.6) + (associationScore * 0.3) + (topicScore * 0.1);
@@ -127,13 +122,13 @@ export function calculateNavigationScore(patch: EpisodeMemoryPatch): number {
   if (!patch.isEpisodeSummary) return 0.5; // Default for non-episode
 
   // Decision quality: more high-importance decisions = better anchor
-  const decisionScore = patch.decisions.length > 0
-    ? patch.decisions.reduce((sum, d) => sum + d.importance, 0) / patch.decisions.length
+  const decisionScore = patch.decisions.length > 0 
+    ? patch.decisions.reduce((sum: number, d: Decision) => sum + d.importance, 0) / patch.decisions.length 
     : 0.0;
 
   // Association richness: more associations = more spread potential
   const associationCount = Array.from(patch.conceptAssociations.values())
-    .reduce((sum, arr) => sum + arr.length, 0);
+    .reduce((sum: number, arr: string[]) => sum + arr.length, 0);
   const spreadScore = Math.min(1, associationCount / 20); // Normalize
 
   // Compression: higher compression = denser information
@@ -151,8 +146,8 @@ function extractKeywords(text: string): string[] {
     .toLowerCase()
     .replace(/[.,!?;:]/g, '')
     .split(/\s+/)
-    .filter(w => w.length > 3)
-    .filter(w => !isStopWord(w));
+    .filter((w: string) => w.length > 3)
+    .filter((w: string) => !isStopWord(w));
   
   // Return unique keywords
   return [...new Set(words)];
@@ -163,8 +158,8 @@ function extractKeywords(text: string): string[] {
  */
 function isStopWord(word: string): boolean {
   const stopWords = new Set([
-    'that', 'with', 'have', 'this', 'will', 'your', 'from', 'they', 'been',
-    'call', 'also', 'each', 'which', 'their', 'would', 'there', 'should'
+    'that', 'with', 'have', 'this', 'will', 'your', 'from', 'they', 'been', 'call', 
+    'also', 'each', 'which', 'their', 'would', 'there', 'should'
   ]);
   return stopWords.has(word);
 }
