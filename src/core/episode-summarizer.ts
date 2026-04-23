@@ -54,10 +54,14 @@ export interface Insight {
 
 // Patterns for extracting semantic content
 const PATTERNS = {
-  decision: /\b(?:decided|choose|selected|going with|will use|opted for)\b[\s:]+([^\n.]+)/gi,
-  constraint: /\b(?:must|required|cannot|cannot|limitation|restriction|constraint)[\s:]*([^\n.]+)/gi,
-  insight: /\b(?:insight|realized|discovered|found that|key point|important|critical)\b[\s:]+([^\n.]+)/gi,
-  technicalConcept: /\b(jwt|token|auth|api|database|query|schema|endpoint|http|rest|oauth|session)\b/gi,
+  // Decision patterns - capture "we'll use", "decided", "selected", etc.
+  decision: /\b(?:we'?ll\s+use|decided?|choos(?:e|ing|ed)|select(?:ed|ing)?|going\s+with|will\s+use|opted\s+for|should\s+use)\b[\s:]+([^\n.]+)/gi,
+  // Constraint patterns
+  constraint: /\b(?:must|required|cannot|can\'?t|limitation|restriction|constraint)[\s:]*([^\n.]+)/gi,
+  // Insight patterns
+  insight: /\b(?:insight|realized(?:\s+that)?|discovered(?:\s+that)?|found\s+that|key\s+point|important|critical)\b[\s:]+([^\n.]+)/gi,
+  // Technical concepts - expanded set with plurals
+  technicalConcept: /\b(jwt|tokens?|auth(?:entication)?|api|database|db|sql|query|table|schema|endpoint|http|rest|oauth|session|login)\b/gi,
   valueConcept: /\b(\d+\s*(?:days?|hours?|minutes?|tokens?|gb|mb|kb))\b/gi,
   actionCommand: /\b(npm\s+[^\s]+|git\s+\w+|node\s+\w+)\b/gi,
 };
