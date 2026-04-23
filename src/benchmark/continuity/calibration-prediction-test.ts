@@ -21,11 +21,11 @@ interface V24dEpisodeSummary {
   timestamp: number;
   duration: number;
   decisions: { text: string; importance: number }[];
-  constraints: { text: string; type: string }[];
+  constraints: { text: string; type: "technical" | "resource" | "time" }[];
   insights: { text: string; novelty: number }[];
   concepts: string[];
   conceptRelations: Map<string, Array<{
-    type: string;
+    type: "enables" | "requires" | "decision" | "conditional" | "predicts";
     source: string;
     target: string;
     confidence: number;
@@ -211,7 +211,7 @@ function createHighSignalEpisode(topic: string): V24dEpisodeSummary {
     timestamp: Date.now(),
     duration: 30000,
     decisions: [{ text: `${topic} decision`, importance: 0.9 }],
-    constraints: [{ text: "Technical requirement", type: "technical" }],
+    constraints: [{ text: "Technical requirement", type: "technical" as const }],
     insights: [{ text: `Key insight about ${topic}`, novelty: 0.85 }],
     concepts: [topic, "system"],
     conceptRelations,
@@ -246,7 +246,7 @@ function createLowSignalEpisode(topic: string): V24dEpisodeSummary {
     timestamp: Date.now(),
     duration: 30000,
     decisions: [{ text: `${topic} decision`, importance: 0.5 }],
-    constraints: [{ text: "Soft requirement", type: "technical" }],
+    constraints: [{ text: "Soft requirement", type: "technical" as const }],
     insights: [{ text: `Observation about ${topic}`, novelty: 0.4 }],
     concepts: [topic, "outcome"],
     conceptRelations,
@@ -387,7 +387,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       
       if (report.correlation.winner === "calibrated") {
         console.log("\n✅ FINDING: Calibration improves prediction accuracy");
-      } else if (report.correlation.winer === "heuristic") {
+      } else if (report.correlation.winner === "heuristic") {
         console.log("\n⚠️ FINDING: Heuristic performs better (signals need tuning)");
       } else {
         console.log("\n⚓ FINDING: Equivalent performance (consider alternative approaches)");
