@@ -176,7 +176,7 @@ describe("EpisodeToReasoningDeltaAdapter", () => {
         reasoningChain: ["jwt", "auth"],
       };
       const withoutContext: ReasoningResponse = {
-        content: "Authentication can be implemented in various ways.",
+        content: "General software architecture discussion without specific technology mentions.",
         timestamp: Date.now(),
         reasoningChain: [],
       };
@@ -188,12 +188,12 @@ describe("EpisodeToReasoningDeltaAdapter", () => {
 
     it("should detect weak context influence", () => {
       const withContext: ReasoningResponse = {
-        content: "Authentication can be implemented in various ways.",
+        content: "General software architecture discussion without specific technology mentions.",
         timestamp: Date.now(),
         reasoningChain: [],
       };
       const withoutContext: ReasoningResponse = {
-        content: "Authentication can be implemented in various ways.",
+        content: "General software architecture discussion without specific technology mentions.",
         timestamp: Date.now(),
         reasoningChain: [],
       };
