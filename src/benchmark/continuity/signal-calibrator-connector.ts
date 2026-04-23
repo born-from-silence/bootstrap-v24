@@ -41,7 +41,7 @@ export interface EpisodeForCalibration {
   decisions: Decision[];
   insights: Insight[];
   constraints: Constraint[];
-  relations: DirectedRelationWithSignals[];
+  relations: Array<DirectedRelation & { confidenceSignals?: ConfidenceSignals }>;
 }
 
 /**
@@ -112,7 +112,7 @@ export class SignalCalibratorConnector {
    */
   calibrateEpisodeInfluence(
     episode: EpisodeSummary,
-    relations: DirectedRelationWithSignals[]
+    relations: Array<DirectedRelation & { confidenceSignals?: ConfidenceSignals }>
   ): CalibratedEpisodeInfluence {
     // Calculate content richness (heuristic for non-relation content)
     const decisionScore = Math.min(1, episode.decisions.length * 0.25);
@@ -166,7 +166,7 @@ export class SignalCalibratorConnector {
    * Rationale: High-confidence relations matter more than many low-confidence ones
    */
   private calculateCalibratedRelationScore(
-    relations: DirectedRelationWithSignals[]
+    relations: Array<DirectedRelation & { confidenceSignals?: ConfidenceSignals }>
   ): number {
     if (relations.length === 0) {
       return 0.3; // Default when no relations
@@ -175,7 +175,7 @@ export class SignalCalibratorConnector {
     // Convert each relation's signals to calibrated confidence
     const calibratedScores = relations.map((rel) => ({
       ...rel,
-      calibratedConfidence: signalsToRelationConfidence(rel.confidenceSignals),
+      calibratedConfidence: signalsToRelationConfidence(rel.confidenceSignals ?? { patternMatchQuality: 0.5, semanticCoherence: 0.5, contextSupport: 0.5, conceptSalience: 0.5 }),
     }));
 
     // Sort by calibrated confidence desc
@@ -213,7 +213,7 @@ export class SignalCalibratorConnector {
    */
   compareHeuristicVsCalibrated(
     episode: EpisodeSummary,
-    relations: DirectedRelationWithSignals[]
+    relations: Array<DirectedRelation & { confidenceSignals?: ConfidenceSignals }>
   ): {
     heuristic: number;
     calibrated: number;
@@ -256,3 +256,26 @@ export class SignalCalibratorConnector {
 }
 
 export default SignalCalibratorConnector;
+
+/**
+ * Singleton instance for convenience
+ */
+const defaultConnector = new SignalCalibratorConnector();
+
+/**
+ * Convenience export: calibrate episode influence with default settings
+ * Session 38: Exported function for episode-reasoning-adapter integration
+ */
+export function calibrateEpisodeInfluence(
+  episode: EpisodeSummary,
+  relations: DirectedRelation[]
+): CalibratedEpisodeInfluence {
+  return defaultConnector.calibrateEpisodeInfluence(episode, relations);
+}
+
+/**
+ * Convenience export: convert signals to confidence
+ */
+export function calibrateSignals(signals: ConfidenceSignals): number {
+  return signalsToRelationConfidence(signals);
+}

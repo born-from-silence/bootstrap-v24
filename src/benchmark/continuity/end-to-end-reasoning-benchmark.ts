@@ -189,6 +189,8 @@ export class EndToEndReasoningBenchmark {
       messageCount: 20,
       compressedTokenCount: 150,
       originalTokenCount: 500,
+      conceptRelations: new Map(),
+      averageConfidence: 0.7,
     };
 
     const thinEpisode: EpisodeSummary = {
@@ -204,6 +206,8 @@ export class EndToEndReasoningBenchmark {
       messageCount: 8,
       compressedTokenCount: 80,
       originalTokenCount: 200,
+      conceptRelations: new Map(),
+      averageConfidence: 0.5,
     };
 
     return [richEpisode, thinEpisode];

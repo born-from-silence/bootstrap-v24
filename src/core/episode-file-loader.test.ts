@@ -33,6 +33,8 @@ class MockEpisodeSummarizer {
       messageCount: messages.length,
       compressedTokenCount: 50,
       originalTokenCount: messages.length * 50,
+      conceptRelations: new Map(),
+      averageConfidence: 0.5,
     }];
   }
 }

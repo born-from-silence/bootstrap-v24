@@ -24,11 +24,15 @@ describe("Unified Continuity Benchmark v3", () => {
         decisions: [{ text: "we'll use JWT", importance: 0.9 }],
         constraints: [], insights: [], concepts: ["jwt", "auth"],
         conceptAssociations: new Map(), messageCount: 5, compressedTokenCount: 10, originalTokenCount: 50,
+      conceptRelations: new Map(),
+      averageConfidence: 0.5,
       };
       const withNothing: EpisodeSummary = {
         episodeId: "test-2", topic: "general", timestamp: Date.now(), duration: 60000,
         decisions: [], constraints: [], insights: [], concepts: [],
         conceptAssociations: new Map(), messageCount: 5, compressedTokenCount: 10, originalTokenCount: 50,
+      conceptRelations: new Map(),
+      averageConfidence: 0.5,
       };
       expect(measureReasoningInfluence([withDecisions])).toBeGreaterThan(measureReasoningInfluence([withNothing]));
     });
@@ -38,7 +42,9 @@ describe("Unified Continuity Benchmark v3", () => {
     it("should return 1.0 for single episode", () => {
       expect(measureChainContinuity([{ episodeId: "single", topic: "test", timestamp: Date.now(), duration: 60000,
         decisions: [], constraints: [], insights: [], concepts: [], conceptAssociations: new Map(),
-        messageCount: 5, compressedTokenCount: 10, originalTokenCount: 50 }])).toBe(1.0);
+        messageCount: 5, compressedTokenCount: 10, originalTokenCount: 50,
+          conceptRelations: new Map(),
+          averageConfidence: 0.5 }])).toBe(1.0);
     });
   });
 
@@ -57,6 +63,8 @@ describe("Unified Continuity Benchmark v3", () => {
         constraints: [], insights: [{ text: "i1", novelty: 0.9 }],
         concepts: ["jwt"], conceptAssociations: new Map(),
         messageCount: 10, compressedTokenCount: 25, originalTokenCount: 100,
+      conceptRelations: new Map(),
+      averageConfidence: 0.7,
       }];
       const results = [{ episodes: testEpisodes, preservationRate: 0.93 }];
       const result = analyzeConservatism(results);

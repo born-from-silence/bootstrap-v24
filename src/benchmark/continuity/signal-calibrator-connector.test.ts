@@ -37,6 +37,8 @@ function createMockEpisode(
     messageCount: 10,
     compressedTokenCount: 150,
     originalTokenCount: 500,
+      conceptRelations: new Map(),
+      averageConfidence: 0.7,
   };
 }
 

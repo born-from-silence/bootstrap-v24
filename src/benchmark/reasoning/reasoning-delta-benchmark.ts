@@ -223,6 +223,8 @@ export class ReasoningDeltaBenchmark {
       messageCount: 0,
       compressedTokenCount: 0,
       originalTokenCount: 0,
+        conceptRelations: new Map(),
+        averageConfidence: 0.0,
     };
     
     return {
