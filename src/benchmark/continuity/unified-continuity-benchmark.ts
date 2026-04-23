@@ -9,7 +9,7 @@
 
 import { loadSessionsFromHistory } from "../../core/episode-file-loader.js";
 import { EpisodeSummarizer } from "../../core/episode-summarizer.js";
-import { episodeToPatch, EpisodeMemoryPatch } from "../../core/episode-patch-adapter.js";
+import { episodeToPatch, type EpisodeMemoryPatch } from "../../core/episode-patch-adapter.js";
 import type { Message } from "../../core/memory.js";
 
 export interface ContinuityTestResult {
@@ -50,20 +50,20 @@ export function generateSyntheticResearchSession(
 
   // Episode 1: Problem identification
   messages.push(
-    { role: "user", content: `Session: ${sessionName} - Initial request`, timestamp: baseTime },
-    { role: "assistant", content: "I need to understand the memory problem better.", timestamp: baseTime + 1000 },
-    { role: "assistant", content: "Key finding: Agents lose context across pruning boundaries.", timestamp: baseTime + 2000 },
-    { role: "assistant", content: "Decision: Focus on episode-aware compression strategy.", timestamp: baseTime + 3000 }
+    { role: "user", content: `Session: ${sessionName} - Initial request` },
+    { role: "assistant", content: "I need to understand the memory problem better." },
+    { role: "assistant", content: "Key finding: Agents lose context across pruning boundaries." },
+    { role: "assistant", content: "Decision: Focus on episode-aware compression strategy." }
   );
   keyInsights.push("Episode-aware compression needed");
 
   // Episode 2: Research phase (if exploration/planning)
   if (phase === "exploration" || phase === "planning") {
     messages.push(
-      { role: "user", content: "What patterns exist in cognitive science?", timestamp: baseTime + 60000 },
-      { role: "assistant", content: "Finding: Humans use event boundaries for memory organization.", timestamp: baseTime + 65000 },
-      { role: "assistant", content: "Key resource: Ebbinghaus forgetting curve research.", timestamp: baseTime + 70000 },
-      { role: "assistant", content: "Decision: Implement episode detection based on topic shifts.", timestamp: baseTime + 75000 }
+      { role: "user", content: "What patterns exist in cognitive science?" },
+      { role: "assistant", content: "Finding: Humans use event boundaries for memory organization." },
+      { role: "assistant", content: "Key resource: Ebbinghaus forgetting curve research." },
+      { role: "assistant", content: "Decision: Implement episode detection based on topic shifts." }
     );
     keyInsights.push("Event boundaries organize human memory");
     keyInsights.push("Ebbinghaus curve applies to agents");
@@ -72,10 +72,10 @@ export function generateSyntheticResearchSession(
   // Episode 3: Implementation phase (if execution/verification)
   if (phase === "execution" || phase === "verification") {
     messages.push(
-      { role: "user", content: "Time to implement the solution.", timestamp: baseTime + 120000 },
-      { role: "assistant", content: "Building EpisodeDetector with pattern matching.", timestamp: baseTime + 125000 },
-      { role: "assistant", content: "Testing: Episode boundaries detected at topic shifts.", timestamp: baseTime + 130000 },
-      { role: "assistant", content: "Critical: Token budget exceeded at 10000 tokens.", timestamp: baseTime + 135000 }
+      { role: "user", content: "Time to implement the solution." },
+      { role: "assistant", content: "Building EpisodeDetector with pattern matching." },
+      { role: "assistant", content: "Testing: Episode boundaries detected at topic shifts." },
+      { role: "assistant", content: "Critical: Token budget exceeded at 10000 tokens." }
     );
     keyInsights.push("EpisodeDetector built with pattern matching");
     keyInsights.push("Token budget limit is 10000");
@@ -83,8 +83,8 @@ export function generateSyntheticResearchSession(
 
   // Episode 4: Wrap-up
   messages.push(
-    { role: "user", content: "Session summary needed.", timestamp: baseTime + 180000 },
-    { role: "assistant", content: `Summary: ${sessionName} explored memory continuity."`, timestamp: baseTime + 185000 }
+    { role: "user", content: "Session summary needed." },
+    { role: "assistant", content: `Summary: ${sessionName} explored memory continuity.` }
   );
   keyInsights.push("Memory continuity requires episode tracking");
 
@@ -218,7 +218,6 @@ async function testCrossEpisodeContinuity(
   // Simulate asking Session B: "What was the key finding from Session A?"
   // Answer should require knowing about episode-aware compression
   
-  const questionConcepts = new Set(["sessionA", "key", "finding"]);
   const relevantPatches = patchesA.filter(p => {
     // Check patch relevance to question
     for (const concept of p.concepts) {
