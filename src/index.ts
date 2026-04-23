@@ -192,3 +192,19 @@ main().catch(err => {
   console.error("FATAL CRASH:", err);
   process.exit(1);
 });
+
+// Cold Start Recovery Orchestrator
+export { 
+  ColdStartOrchestrator,
+  DEFAULT_CONFIG as COLD_START_DEFAULT_CONFIG,
+  type RecoveryContext,
+  type ColdStartConfig,
+  type EpisodeSummary,
+  type Insight,
+  type MemoryPatch,
+  type ScoredPatch,
+  type ConceptBridge,
+  type EpisodeProvider,
+  type InsightProvider,
+  type PatchProvider,
+} from "./core/cold-start-orchestrator";
