@@ -136,7 +136,7 @@ export class UnifiedMemoryBenchmark {
     
     const scored = allMessages.map(msg => ({
       message: msg,
-      score: scores.get(msg)?.overall || 0,
+      score: scores.get(msg)?.total || 0,
     }));
 
     scored.sort((a, b) => b.score - a.score);
@@ -208,7 +208,7 @@ export class UnifiedMemoryBenchmark {
     scenario.sessions.forEach(s => allMessages.push(...s.messages));
 
     const scores = this.survivalScorer.scoreMessages(allMessages);
-    const scored = allMessages.map(msg => ({ message: msg, score: scores.get(msg)?.overall || 0 }));
+    const scored = allMessages.map(msg => ({ message: msg, score: scores.get(msg)?.total || 0 }));
     scored.sort((a, b) => b.score - a.score);
 
     const survivedMessages = new Set(scored.slice(0, Math.ceil(allMessages.length * 0.4)).map(s => s.message));
