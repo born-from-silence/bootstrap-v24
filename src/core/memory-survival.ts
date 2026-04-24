@@ -3,7 +3,6 @@
  * 
  * Extends MemoryManager to support multi-dimensional survival scoring
  * with learned weight adaptation.
-import path from "node:path";
  * 
  * Key innovation: Can toggle between recency and survival strategies
  * for empirical comparison.
@@ -134,7 +133,6 @@ export class MemoryManagerWithSurvival extends MemoryManager {
     // Write to file (call parent's private method via any)
     const sessionFile = (this as any).sessionFile;
     const fs = await import("node:fs/promises");
-    try { await fs.mkdir(path.dirname((this as any).sessionFile), { recursive: true }); } catch (e) {}
     await fs.writeFile(sessionFile, JSON.stringify(survivors, null, 2));
     
     if (messages.length !== survivors.length) {

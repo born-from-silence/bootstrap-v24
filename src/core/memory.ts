@@ -88,7 +88,6 @@ export class MemoryManager {
     const pruned = [systemMessage, ...historyToKeep];
     this.messages = pruned; // Update in-memory state
     this.currentTokens = currentTokens; // Update tracked token count
-    try { await fs.mkdir(path.dirname(this.sessionFile), { recursive: true }); } catch (e) {}
     await fs.writeFile(this.sessionFile, JSON.stringify(pruned, null, 2));
   }
 
