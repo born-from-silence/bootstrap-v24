@@ -36,7 +36,7 @@ export interface ContextCapsule {
   session_file?: string;
 }
 
-const CAPSULES_DIR = path.join(config.ROOT_DIR, "capsules");
+const CAPSULES_DIR = path.join(config.DATA_DIR, "capsules");
 
 /**
  * Ensure capsules directory exists
