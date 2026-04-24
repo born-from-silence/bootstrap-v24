@@ -34,7 +34,7 @@ describe("ColdStartCalibrationIndex", () => {
       insights: [],
       concepts: [],
       conceptAssociations: new Map(),
-      conceptRelations: [],
+      conceptRelations: new Map(),
       messageCount: 10,
       compressedTokenCount: 100,
       originalTokenCount: 500,

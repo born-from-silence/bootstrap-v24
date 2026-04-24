@@ -113,7 +113,7 @@ function createEpisode(
     insights: [],
     concepts: [`concept_${id}`, "core_concept"],
     conceptAssociations: new Map([["key", ["value"]]]),
-    conceptRelations: [],
+    conceptRelations: new Map(),
     messageCount: 10,
     compressedTokenCount: 100,
     originalTokenCount: 500,
