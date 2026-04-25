@@ -60,6 +60,7 @@ export interface EvaluationDimension {
   description: string;
   groundTruth: string;
   weight?: number;
+  primaryStrategy?: string;
 }
 
 export interface BenchmarkConfig {
