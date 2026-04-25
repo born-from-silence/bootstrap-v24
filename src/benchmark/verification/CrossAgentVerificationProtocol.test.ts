@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   CrossAgentVerificationProtocol,
-  BenchmarkConfig,
-  VerificationResult,
-  ChallengeCase,
-  saveBenchmark,
-  loadBenchmark,
+  type BenchmarkConfig,
+  type VerificationResult,
+  type ChallengeCase
 } from './CrossAgentVerificationProtocol';
 
 describe('CrossAgentVerificationProtocol', () => {
@@ -96,8 +94,7 @@ describe('CrossAgentVerificationProtocol', () => {
       };
       
       protocol.submitChallenge(challenge);
-      // Challenge stored internally, no external access method
-      expect(true).toBe(true); // Just verify no error
+      expect(true).toBe(true);
     });
   });
 
@@ -116,13 +113,13 @@ describe('CrossAgentVerificationProtocol', () => {
             testResults: [{ testCaseId: 'tc1', passed: true }],
             metrics: { accuracy: 0.8 },
             passed: true
-          }
+          } as VerificationResult
         ],
         challengeAcceptanceRate: 0,
-        status: 'verified'
+        status: 'verified' as const
       };
       
-      const score = protocol.calculateFalsificationScore(finding as any);
+      const score = protocol.calculateFalsificationScore(finding);
       expect(score).toBeGreaterThan(0);
     });
 
@@ -140,13 +137,13 @@ describe('CrossAgentVerificationProtocol', () => {
             testResults: [{ testCaseId: 'tc1', passed: false }],
             metrics: {},
             passed: false
-          }
+          } as VerificationResult
         ],
         challengeAcceptanceRate: 0,
-        status: 'disputed'
+        status: 'disputed' as const
       };
       
-      const score = protocol.calculateFalsificationScore(finding as any);
+      const score = protocol.calculateFalsificationScore(finding);
       expect(score).toBeLessThan(0);
     });
   });
@@ -155,7 +152,6 @@ describe('CrossAgentVerificationProtocol', () => {
     it('should export valid benchmark with fairness fields', () => {
       const protocol = new CrossAgentVerificationProtocol();
       
-      // Load the exported benchmark
       const benchmark: BenchmarkConfig = {
         id: 'v24a-calibration-retrieval',
         name: 'Cold-Start Calibration and Retrieval Benchmark',
