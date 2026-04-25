@@ -5,14 +5,11 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
-import {
-  VariancePrioritizer,
-  VarianceConfig,
-  VariancePriorityResult,
-  SessionWithVariance,
-  analyzeVariance,
-} from "./variance-prioritizer.js";
+import { VariancePrioritizer, analyzeVariance } from "./variance-prioritizer.js";
+import type { VarianceConfig, VariancePriorityResult, SessionWithVariance } from "./variance-prioritizer.js";
 import type { SessionNode } from "./session-graph.js";
+
+// Mock SessionGraph for testing
 
 describe("VariancePrioritizer", () => {
   let prioritizer: VariancePrioritizer;

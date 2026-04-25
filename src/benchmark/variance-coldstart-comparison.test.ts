@@ -2,22 +2,15 @@
  * Variance Cold Start Comparison Benchmark
  *
  * Compares Session 58 (baseline) vs Session 59 (variance-guided) prioritization.
- *
- * Hypothesis: Variance guidance improves priority ordering by 20%+.
- * Falsification: No improvement or >50ms latency.
  */
 
 import { describe, it, expect } from "vitest";
-import {
-  ColdStartOrchestrator,
-  ColdStartConfig,
-  ReconstructedContext,
-} from "../core/cold-start-orchestrator.js";
-import {
-  VariancePrioritizer,
-  analyzeVariance,
-  SessionWithVariance,
-} from "../core/variance-prioritizer.js";
+import { ColdStartOrchestrator } from "../core/cold-start-orchestrator.js";
+import type { ColdStartConfig, ReconstructedContext } from "../core/cold-start-orchestrator.js";
+import { VariancePrioritizer, analyzeVariance } from "../core/variance-prioritizer.js";
+import type { SessionWithVariance } from "../core/variance-prioritizer.js";
+import type { SessionNode, SessionGraph } from "../core/session-graph.js";
+
 import type { SessionNode } from "../core/session-graph.js";
 import { SessionGraph } from "../core/session-graph.js";
 

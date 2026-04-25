@@ -395,4 +395,5 @@ if (require.main === module) {
   }
 }
 
-export { Memory, Contradiction, ContradictionScenarioGenerator, ResolutionStrategies };
+export type { Memory, Contradiction };
+export { ContradictionScenarioGenerator, ResolutionStrategies };

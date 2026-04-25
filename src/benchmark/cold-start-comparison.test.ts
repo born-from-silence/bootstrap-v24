@@ -1,23 +1,20 @@
 /**
  * Cold Start Comparison Benchmark
  *
- * Compares cold-start reconstruction strategies:
- * 1. SessionGraph only (baseline - current cold-start)
- * 2. SessionGraph + Episodes
- * 3. SessionGraph + Episodes + Confidence
- * 4. Full ColdStartOrchestrator
- *
- * Hypothesis: Full orchestrator achieves ≥80% completeness vs manual review.
- * Falsification: <50% completeness, >30s reconstruction time, or no priority ordering.
+ * Compares cold-start reconstruction strategies
  */
 
 import { describe, it, expect } from "vitest";
+import { ColdStartOrchestrator } from "../core/cold-start-orchestrator.js";
+import type { ColdStartConfig, ReconstructedContext } from "../core/cold-start-orchestrator.js";
+import type { SessionNode } from "../core/session-graph.js";
+
 import {
   ColdStartOrchestrator,
   ColdStartConfig,
   ReconstructedContext,
 } from "../core/cold-start-orchestrator.js";
-import { SessionNode } from "../core/session-graph.js";
+import type { SessionNode } from "../core/session-graph.js";
 
 // Mock SessionGraph
 class MockSessionGraph {
