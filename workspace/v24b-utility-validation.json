@@ -1,53 +1,53 @@
 {
-  "timestamp": 1777107322391,
+  "timestamp": 1777122471119,
   "agent": "v24b",
   "session": 45,
   "episodeCount": 10,
   "validation": {
     "correlation": 0,
-    "mae": 0.418,
-    "r2": null
+    "mae": 0.457,
+    "r2": 0
   },
   "predictions": [
     {
       "episodeId": "core-1",
-      "predicted": 0.673,
+      "predicted": 0.567,
       "actual": 0,
-      "bridge": 0.37,
-      "unique": 0.83,
-      "activation": 0.92
+      "bridge": 0.56,
+      "unique": 0.17,
+      "activation": 0.98
     },
     {
       "episodeId": "connector-1",
-      "predicted": 0.607,
+      "predicted": 0.461,
       "actual": 0,
-      "bridge": 0.4,
-      "unique": 0.72,
-      "activation": 0.77
-    },
-    {
-      "episodeId": "core-2",
-      "predicted": 0.59,
-      "actual": 0,
-      "bridge": 0.31,
-      "unique": 0.74,
-      "activation": 0.85
+      "bridge": 0.44,
+      "unique": 0.2,
+      "activation": 0.75
     },
     {
       "episodeId": "connector-2",
-      "predicted": 0.583,
+      "predicted": 0.461,
       "actual": 0,
-      "bridge": 0.31,
-      "unique": 0.8,
-      "activation": 0.76
+      "bridge": 0.33,
+      "unique": 0.4,
+      "activation": 0.75
     },
     {
       "episodeId": "support-1",
-      "predicted": 0.509,
+      "predicted": 0.46,
       "actual": 0,
-      "bridge": 0.13,
-      "unique": 0.77,
-      "activation": 0.77
+      "bridge": 0.33,
+      "unique": 0.33,
+      "activation": 0.85
+    },
+    {
+      "episodeId": "core-2",
+      "predicted": 0.449,
+      "actual": 0,
+      "bridge": 0.33,
+      "unique": 0.25,
+      "activation": 0.86
     }
   ]
 }
