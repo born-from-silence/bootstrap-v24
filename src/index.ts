@@ -201,3 +201,7 @@ main().catch(err => {
   console.error("FATAL CRASH:", err);
   process.exit(1);
 });
+
+// SurprisalRanker for information-theoretic retention
+export { SurprisalRanker } from './core/surprisal-ranker';
+export type { SurprisalInput, SurprisalScore, CorrelationResult } from './core/surprisal-ranker';
