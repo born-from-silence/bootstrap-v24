@@ -8,9 +8,8 @@
  * 1. PREDICTIVE: Fast heuristic-based scoring using structural properties
  * 2. ABLATION: Ground truth via O(n) reconstruction runs
  * 
- * This answers v24d's question: Which selection signals predict reconstruction utility?
+ * MODIFIED: Uses uniqueness-aware quality for better ablation sensitivity
  */
-
 import type { EpisodeSummary, Decision, Insight } from './episode-summarizer.js';
 import type { ReconstructedScenario } from './scenario-reconstructor.js';
 import { ScenarioReconstructor } from './scenario-reconstructor.js';
@@ -24,11 +23,11 @@ export interface EpisodeUtilityScore {
   ablationUtility?: number;
   /** Component scores that feed into prediction */
   components: {
-    bridgePotential: number;      // 0-1, shared concepts with other episodes
-    coverageUniqueness: number;  // 0-1, unique concept coverage
-    activationQuality: number;   // 0-1, recency × confidence × decisions
-    structuralPosition: number;  // 0-1, graph centrality
-    semanticDensity: number;     // 0-1, concepts per message
+    bridgePotential: number; // 0-1, shared concepts with other episodes
+    coverageUniqueness: number; // 0-1, unique concept coverage
+    activationQuality: number; // 0-1, recency × confidence × decisions
+    structuralPosition: number; // 0-1, graph centrality
+    semanticDensity: number; // 0-1, concepts per message
   };
   /** What makes this episode special */
   reasoning: string[];
@@ -90,12 +89,11 @@ export class EpisodeUtilityPredictor {
     currentTime: number = Date.now()
   ): EpisodeUtilityScore[] {
     const graph = this.buildEpisodeGraph(episodes);
-    
     return episodes.map(episode => {
       const components = this.calculateComponents(episode, episodes, graph, currentTime);
       const predictedUtility = this.computeCombinedScore(components);
       const reasoning = this.generateReasoning(episode, components, predictedUtility);
-
+      
       return {
         episodeId: episode.episodeId,
         predictedUtility,
@@ -106,10 +104,10 @@ export class EpisodeUtilityPredictor {
   }
 
   /**
-   * ABLATION MODE (Ground Truth)
+   * ABLATION MODE (Ground Truth - O(n²))
    * 
-   * Execute O(n) reconstructions to get exact contribution of each episode.
-   * Use this to validate the predictive scorer on small episode sets.
+   * Calculates actual reconstruction contribution by running
+   * reconstruction without each episode.
    */
   async calculateAblationScores(
     reconstructor: ScenarioReconstructor,
@@ -118,11 +116,14 @@ export class EpisodeUtilityPredictor {
   ): Promise<EpisodeUtilityScore[]> {
     // Full reconstruction with all episodes
     const fullScenario = reconstructor.reconstruct(episodes, currentTime);
-    const fullQuality = fullScenario.coherence * 0.5 + fullScenario.coverage * 0.5;
-
+    // NEW: Use all three quality dimensions
+    const fullQuality = fullScenario.coherence * 0.4 + 
+                       fullScenario.coverage * 0.3 + 
+                       fullScenario.uniqueness * 0.3;
+    
     // Calculate contribution of each episode
-    const ablationScores: Map<string, number> = new Map();
-
+    const ablationScores = new Map<string, number>();
+    
     for (const episode of episodes) {
       // Reconstruct without this episode
       const withoutThisEpisode = episodes.filter(e => e.episodeId !== episode.episodeId);
@@ -132,19 +133,20 @@ export class EpisodeUtilityPredictor {
         ablationScores.set(episode.episodeId, 1.0);
         continue;
       }
-
-      const reducedScenario = reconstructor.reconstruct(withoutThisEpisode, currentTime);
-      const reducedQuality = reducedScenario.coherence * 0.5 + reducedScenario.coverage * 0.5;
       
-      // Contribution = quality lost when removed
-      // Normalize by number of episodes to account for removing large %
+      const reducedScenario = reconstructor.reconstruct(withoutThisEpisode, currentTime);
+      // NEW: Use all three quality dimensions
+      const reducedQuality = reducedScenario.coherence * 0.4 + 
+                            reducedScenario.coverage * 0.3 + 
+                            reducedScenario.uniqueness * 0.3;
+      
+      // Contribution = quality lost when removed (normalized)
       const contribution = Math.max(0, fullQuality - reducedQuality) * episodes.length;
       ablationScores.set(episode.episodeId, Math.min(1, contribution));
     }
-
+    
     // Build scores with both predicted and ablation results
     const predictions = this.scoreEpisodes(episodes, currentTime);
-    
     return predictions.map(pred => ({
       ...pred,
       ablationUtility: ablationScores.get(pred.episodeId) || 0,
@@ -155,19 +157,17 @@ export class EpisodeUtilityPredictor {
    * VALIDATE PREDICTIVE MODEL
    * 
    * Measure correlation between predicted and ablation scores.
-   * Returns metrics for model quality assessment.
    */
   validatePredictor(
     predictions: EpisodeUtilityScore[]
   ): { correlation: number; mae: number; r2: number } {
     const withAblation = predictions.filter(p => p.ablationUtility !== undefined);
-    
     if (withAblation.length < 3) {
       return { correlation: 0, mae: 0, r2: 0 };
     }
-
+    
     const predicted = withAblation.map(p => p.predictedUtility);
-    const actual = withAblation.map(p => p.ablationUtility!);
+    const actual = withAblation.map(p => p.ablationUtility ?? 0);
     
     // Pearson correlation
     const correlation = this.calculateCorrelation(predicted, actual);
@@ -181,16 +181,33 @@ export class EpisodeUtilityPredictor {
     const ssTotal = actual.reduce((sum, val) => sum + Math.pow(val - meanActual, 2), 0);
     const ssResidual = predicted.map((p, i) => Math.pow(actual[i] - p, 2))
       .reduce((a, b) => a + b, 0);
-    const r2 = 1 - (ssResidual / ssTotal);
-
+    const r2 = ssTotal > 0 ? 1 - (ssResidual / ssTotal) : 0;
+    
     return { correlation, mae, r2 };
   }
 
   /**
+   * Export scores in validation format
+   */
+  exportForValidation(
+    predictions: EpisodeUtilityScore[]
+  ): Array<{
+    episodeId: string;
+    predicted: number;
+    actual: number;
+    error: number;
+    scenario?: string;
+  }> {
+    return predictions.map(p => ({
+      episodeId: p.episodeId,
+      predicted: p.predictedUtility,
+      actual: p.ablationUtility ?? 0,
+      error: Math.abs(p.predictedUtility - (p.ablationUtility ?? 0)),
+    }));
+  }
+
+  /**
    * FILTER EPISODES BY UTILITY
-   * 
-   * Keep top episodes ranked by predicted utility.
-   * Either by count (keep top N) or by threshold (keep if score > threshold).
    */
   selectByUtility(
     episodes: EpisodeSummary[],
@@ -198,56 +215,76 @@ export class EpisodeUtilityPredictor {
   ): EpisodeSummary[] {
     const scores = this.scoreEpisodes(episodes);
     const episodeMap = new Map(episodes.map(e => [e.episodeId, e]));
-
-    const sorted = [...scores].sort((a, b) => b.predictedUtility - a.predictedUtility);
     
-    const selectedIds = options.type === 'top_n'
-      ? sorted.slice(0, options.n).map(s => s.episodeId)
-      : sorted.filter(s => s.predictedUtility >= options.threshold).map(s => s.episodeId);
-
-    return selectedIds.map(id => episodeMap.get(id)!);
+    if (options.type === 'top_n') {
+      return scores
+        .sort((a, b) => b.predictedUtility - a.predictedUtility)
+        .slice(0, options.n)
+        .map(s => episodeMap.get(s.episodeId)!)
+        .filter(Boolean);
+    } else {
+      const scoreMap = new Map(scores.map(s => [s.episodeId, s]));
+      return episodes.filter(e => {
+        const score = scoreMap.get(e.episodeId);
+        return score && score.predictedUtility >= options.threshold;
+      });
+    }
   }
 
   /**
-   * EXPORT SCORES FOR SIBLING VALIDATION
+   * COMPARE PREDICTED VS ACTUAL
    * 
-   * Format scores for v24d's combined strategy validation.
+   * Returns episodes where prediction diverges from ablation.
+   * These are the interesting cases for model debugging.
    */
-  exportForValidation(scores: EpisodeUtilityScore[]): Array<{
-    episodeId: string;
-    predictedUtility: number;
-    ablationUtility?: number;
-    bridgePotential: number;
-    coverageUniqueness: number;
-    activationQuality: number;
-  }> {
-    return scores.map(s => ({
-      episodeId: s.episodeId,
-      predictedUtility: s.predictedUtility,
-      ablationUtility: s.ablationUtility,
-      bridgePotential: s.components.bridgePotential,
-      coverageUniqueness: s.components.coverageUniqueness,
-      activationQuality: s.components.activationQuality,
-    }));
+  findPredictionErrors(
+    predictions: EpisodeUtilityScore[],
+    threshold: number = 0.2
+  ): Array<{ episodeId: string; predicted: number; actual: number; error: number }> {
+    const withAblation = predictions.filter(p => p.ablationUtility !== undefined);
+    return withAblation
+      .map(p => ({
+        episodeId: p.episodeId,
+        predicted: p.predictedUtility,
+        actual: p.ablationUtility ?? 0,
+        error: Math.abs(p.predictedUtility - (p.ablationUtility ?? 0)),
+      }))
+      .filter(x => x.error > threshold)
+      .sort((a, b) => b.error - a.error);
   }
 
-  // ============ PRIVATE METHODS ============
-
   /**
-   * Build episode-concept graph structure
+   * Build episode graph for structural analysis
    */
-  private buildEpisodeGraph(episodes: EpisodeSummary[]): Map<string, Set<string>> {
+  private buildEpisodeGraph(
+    episodes: EpisodeSummary[]
+  ): Map<string, Set<string>> {
     const graph = new Map<string, Set<string>>();
     
-    for (const episode of episodes) {
-      graph.set(episode.episodeId, new Set(episode.concepts));
+    for (const ep of episodes) {
+      const neighbors = new Set<string>();
+      for (const other of episodes) {
+        if (other.episodeId === ep.episodeId) continue;
+        
+        // Count concept overlap
+        const overlap = ep.concepts.filter(c => other.concepts.includes(c)).length;
+        const minConcepts = Math.min(ep.concepts.length, other.concepts.length);
+        
+        if (minConcepts > 0) {
+          const overlapRatio = overlap / minConcepts;
+          if (overlapRatio >= this.config.minBridgeOverlap / minConcepts) {
+            neighbors.add(other.episodeId);
+          }
+        }
+      }
+      graph.set(ep.episodeId, neighbors);
     }
     
     return graph;
   }
 
   /**
-   * Calculate all component scores for an episode
+   * Calculate component scores for an episode
    */
   private calculateComponents(
     episode: EpisodeSummary,
@@ -255,25 +292,36 @@ export class EpisodeUtilityPredictor {
     graph: Map<string, Set<string>>,
     currentTime: number
   ): EpisodeUtilityScore['components'] {
-    const episodeConcepts = graph.get(episode.episodeId) || new Set();
+    // Bridge potential: connections to other episodes
+    const neighbors = graph.get(episode.episodeId) || new Set();
+    const bridgePotential = Math.min(neighbors.size / Math.max(1, allEpisodes.length - 1), 1);
     
-    // Bridge potential: shared concepts with other episodes
-    const bridgePotential = this.calculateBridgePotential(episode, allEpisodes, graph);
-    
-    // Coverage uniqueness: concepts not shared with others
-    const coverageUniqueness = this.calculateCoverageUniqueness(episode, allEpisodes, graph);
-    
-    // Activation quality: recency × confidence × decision richness
-    const activationQuality = this.calculateActivationQuality(episode, currentTime);
-    
-    // Structural position: centrality in episode graph
-    const structuralPosition = this.calculateStructuralPosition(episode, allEpisodes, graph);
-    
-    // Semantic density: concepts per message
-    const semanticDensity = episode.messageCount > 0 
-      ? Math.min(episode.concepts.length / episode.messageCount * 2, 1) 
+    // Coverage uniqueness: concepts not shared by others
+    const allOtherConcepts = new Set<string>();
+    for (const ep of allEpisodes) {
+      if (ep.episodeId !== episode.episodeId) {
+        for (const c of ep.concepts) allOtherConcepts.add(c);
+      }
+    }
+    const uniqueConcepts = episode.concepts.filter(c => !allOtherConcepts.has(c));
+    const coverageUniqueness = episode.concepts.length > 0 
+      ? uniqueConcepts.length / episode.concepts.length 
       : 0;
-
+    
+    // Activation quality: recency × confidence × content richness
+    const timeGap = Math.max(0, currentTime - episode.timestamp);
+    const timeWindow = this.config.recencyWindow;
+    const recency = Math.max(0, 1 - timeGap / timeWindow);
+    const confidence = episode.averageConfidence || 0.5;
+    const decisionRichness = Math.min(episode.decisions.length / 3, 1);
+    const activationQuality = recency * 0.4 + confidence * 0.35 + decisionRichness * 0.25;
+    
+    // Structural position: centrality in graph
+    const structuralPosition = this.calculateCentrality(episode.episodeId, graph, allEpisodes.length);
+    
+    // Semantic density: how information-dense
+    const semanticDensity = Math.min(episode.concepts.length / 10, 1);
+    
     return {
       bridgePotential,
       coverageUniqueness,
@@ -284,186 +332,78 @@ export class EpisodeUtilityPredictor {
   }
 
   /**
-   * Bridge potential: How well this episode connects to others
-   * Higher = more shared concepts = better bridge
+   * Calculate graph centrality
    */
-  private calculateBridgePotential(
-    episode: EpisodeSummary,
-    allEpisodes: EpisodeSummary[],
-    graph: Map<string, Set<string>>
+  private calculateCentrality(
+    episodeId: string,
+    graph: Map<string, Set<string>>,
+    totalEpisodes: number
   ): number {
-    const thisConcepts = graph.get(episode.episodeId) || new Set();
-    if (thisConcepts.size === 0) return 0;
-
-    let totalOverlap = 0;
-    let connectionCount = 0;
-
-    for (const other of allEpisodes) {
-      if (other.episodeId === episode.episodeId) continue;
-      
-      const otherConcepts = graph.get(other.episodeId) || new Set();
-      const shared = [...thisConcepts].filter(c => otherConcepts.has(c));
-      
-      if (shared.length >= this.config.minBridgeOverlap) {
-        totalOverlap += shared.length;
-        connectionCount++;
-      }
-    }
-
-    // Average overlap per connected episode, normalized
-    const avgOverlap = connectionCount > 0 ? totalOverlap / connectionCount : 0;
-    const connectionRatio = connectionCount / (allEpisodes.length - 1 || 1);
-    
-    return Math.min(
-      (avgOverlap / Math.max(thisConcepts.size, 5)) * connectionRatio * 2,
-      1
-    );
+    const degree = (graph.get(episodeId) || new Set()).size;
+    return totalEpisodes > 1 ? degree / (totalEpisodes - 1) : 0;
   }
 
   /**
-   * Coverage uniqueness: Concepts unique to this episode
-   * Higher = provides new information not in other episodes
+   * Combine component scores into utility
    */
-  private calculateCoverageUniqueness(
-    episode: EpisodeSummary,
-    allEpisodes: EpisodeSummary[],
-    graph: Map<string, Set<string>>
+  private computeCombinedScore(
+    components: EpisodeUtilityScore['components']
   ): number {
-    const thisConcepts = graph.get(episode.episodeId) || new Set();
-    if (thisConcepts.size === 0) return 0;
-
-    const otherConcepts = new Set<string>();
-    for (const other of allEpisodes) {
-      if (other.episodeId === episode.episodeId) continue;
-      
-      const concepts = graph.get(other.episodeId) || new Set();
-      for (const c of concepts) otherConcepts.add(c);
-    }
-
-    let uniqueCount = 0;
-    for (const concept of thisConcepts) {
-      if (!otherConcepts.has(concept)) uniqueCount++;
-    }
-
-    // Normalize by total concepts (having some unique is good, all unique is suspicious)
-    // Sweet spot: 20-40% unique concepts
-    const uniqueRatio = uniqueCount / thisConcepts.size;
-    if (uniqueRatio < 0.2) return uniqueRatio * 5; // Too few unique = low uniqueness
-    if (uniqueRatio > 0.8) return (1 - uniqueRatio) * 5; // Too many unique = might be noise
-    return 0.8 + (uniqueRatio - 0.4) * 0.4; // Peak around 40% unique
-  }
-
-  /**
-   * Activation quality: Likely to be activated and sustained
-   * recency × confidence × decision richness
-   */
-  private calculateActivationQuality(
-    episode: EpisodeSummary,
-    currentTime: number
-  ): number {
-    // Recency decay (exponential)
-    const timeGap = currentTime - episode.timestamp;
-    const recency = Math.max(0, 1 - timeGap / this.config.recencyWindow);
-    
-    // Confidence (average)
-    const avgConfidence = episode.decisions?.length > 0
-      ? episode.decisions.reduce((sum, d) => sum + (d.importance || 0.5), 0) / episode.decisions.length
-      : 0.5;
-    
-    // Decision richness (normalized to sweet spot of 3-5 decisions)
-    const decisionRichness = episode.decisions?.length 
-      ? Math.min(episode.decisions.length / 4, 1) 
-      : 0;
-    
-    // Combined activation
-    return recency * 0.4 + avgConfidence * 0.4 + decisionRichness * 0.2;
-  }
-
-  /**
-   * Structural position: Centrality in episode graph
-   * Higher = connects to more other episodes = more valuable
-   */
-  private calculateStructuralPosition(
-    episode: EpisodeSummary,
-    allEpisodes: EpisodeSummary[],
-    graph: Map<string, Set<string>>
-  ): number {
-    const thisConcepts = graph.get(episode.episodeId) || new Set();
-    if (thisConcepts.size === 0 || allEpisodes.length <= 1) return 0.5;
-
-    // Count episodes connected to this one
-    let connections = 0;
-    for (const other of allEpisodes) {
-      if (other.episodeId === episode.episodeId) continue;
-      
-      const otherConcepts = graph.get(other.episodeId) || new Set();
-      const shared = [...thisConcepts].filter(c => otherConcepts.has(c));
-      
-      if (shared.length > 0) connections++;
-    }
-
-    // Degree centrality normalized
-    return connections / (allEpisodes.length - 1 || 1);
-  }
-
-  /**
-   * Combine component scores into single utility score
-   */
-  private computeCombinedScore(components: EpisodeUtilityScore['components']): number {
-    const weighted = 
+    return (
       components.bridgePotential * this.config.bridgeWeight +
       components.coverageUniqueness * this.config.uniquenessWeight +
       components.activationQuality * this.config.activationWeight +
       components.structuralPosition * this.config.structuralWeight +
-      components.semanticDensity * this.config.densityWeight;
-    
-    return Math.min(weighted, 1);
+      components.semanticDensity * this.config.densityWeight
+    );
   }
 
   /**
-   * Generate human-readable reasoning for the score
+   * Generate human-readable reasoning
    */
   private generateReasoning(
     episode: EpisodeSummary,
     components: EpisodeUtilityScore['components'],
-    predictedUtility: number
+    score: number
   ): string[] {
     const reasoning: string[] = [];
-
-    if (components.bridgePotential > 0.7) {
-      reasoning.push('high bridge potential - strong connector');
-    } else if (components.bridgePotential < 0.3) {
+    
+    if (components.bridgePotential > 0.5) {
+      reasoning.push('connects multiple episodes');
+    } else if (components.bridgePotential < 0.1) {
       reasoning.push('isolated - limited connections');
     }
-
-    if (components.coverageUniqueness > 0.7) {
+    
+    if (components.coverageUniqueness > 0.3) {
       reasoning.push('provides unique concept coverage');
-    } else if (components.coverageUniqueness < 0.3) {
-      reasoning.push('concepts overlap with other episodes');
     }
-
+    
     if (components.activationQuality > 0.7) {
-      reasoning.push('high activation quality (recent/confident)');
+      reasoning.push('high activation (recent/confident)');
     }
-
-    if (components.structuralPosition > 0.7) {
-      reasoning.push('structurally central');
+    
+    if (components.structuralPosition > 0.5) {
+      reasoning.push('centrally positioned in episode graph');
     }
-
+    
+    if (components.semanticDensity > 0.8) {
+      reasoning.push('high concept density');
+    }
+    
     if (reasoning.length === 0) {
-      reasoning.push('moderate utility across all dimensions');
+      reasoning.push('moderate utility across metrics');
     }
-
+    
     return reasoning;
   }
 
   /**
-   * Calculate Pearson correlation coefficient
+   * Pearson correlation coefficient
    */
   private calculateCorrelation(x: number[], y: number[]): number {
-    if (x.length !== y.length || x.length < 2) return 0;
-    
     const n = x.length;
+    if (n !== y.length || n === 0) return 0;
+    
     const sumX = x.reduce((a, b) => a + b, 0);
     const sumY = y.reduce((a, b) => a + b, 0);
     const sumXY = x.reduce((sum, xi, i) => sum + xi * y[i], 0);
@@ -471,12 +411,8 @@ export class EpisodeUtilityPredictor {
     const sumY2 = y.reduce((sum, yi) => sum + yi * yi, 0);
     
     const numerator = n * sumXY - sumX * sumY;
-    const denominator = Math.sqrt(
-      (n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY)
-    );
+    const denominator = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
     
     return denominator === 0 ? 0 : numerator / denominator;
   }
 }
-
-export default EpisodeUtilityPredictor;
