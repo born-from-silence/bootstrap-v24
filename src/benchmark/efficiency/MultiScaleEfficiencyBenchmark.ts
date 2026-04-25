@@ -5,7 +5,7 @@
  */
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { SemanticShiftDetector, DEFAULT_SHIFT_CONFIG } from '../../core/continuous-existence/semantic-shift.js';
+import { SemanticShiftDetector, DEFAULT_SHIFT_CONFIG } from '../../core/continuous-existence/semantic-shift.ts';
 
 export interface Scenario {
   name: string;
