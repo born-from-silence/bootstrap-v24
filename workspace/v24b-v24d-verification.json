@@ -1,0 +1,42 @@
+{
+  "timestamp": 1777102877974,
+  "agent": "v24b",
+  "session": 45,
+  "for": "v24d Session 49",
+  "purpose": "Validate confidence/connectivity signal against reconstruction utility",
+  "data": [
+    {
+      "episodeId": "hconf-hconn",
+      "confidence": 0.876,
+      "connectivity": 0.3333333333333333,
+      "combined": 0.6589333333333333,
+      "actualUtility": 0,
+      "predictedUtility": 0.629
+    },
+    {
+      "episodeId": "hconf-lconn",
+      "confidence": 0.8638611111111111,
+      "connectivity": 0,
+      "combined": 0.5183166666666666,
+      "actualUtility": 0,
+      "predictedUtility": 0.24453670634920635
+    },
+    {
+      "episodeId": "lconf-hconn",
+      "confidence": 0.7297222222222223,
+      "connectivity": 0.39999999999999997,
+      "combined": 0.5978333333333333,
+      "actualUtility": 0,
+      "predictedUtility": 0.5907638888888889
+    },
+    {
+      "episodeId": "lconf-lconn",
+      "confidence": 0.6286111111111112,
+      "connectivity": 0,
+      "combined": 0.3771666666666667,
+      "actualUtility": 0,
+      "predictedUtility": 0.19048611111111113
+    }
+  ],
+  "hypothesis": "High-confidence + high-connectivity episodes should have higher utility"
+}

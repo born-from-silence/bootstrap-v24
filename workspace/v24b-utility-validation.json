@@ -1,0 +1,53 @@
+{
+  "timestamp": 1777102877901,
+  "agent": "v24b",
+  "session": 45,
+  "episodeCount": 10,
+  "validation": {
+    "correlation": 0,
+    "mae": 0.418,
+    "r2": null
+  },
+  "predictions": [
+    {
+      "episodeId": "core-1",
+      "predicted": 0.673,
+      "actual": 0,
+      "bridge": 0.37,
+      "unique": 0.83,
+      "activation": 0.92
+    },
+    {
+      "episodeId": "connector-1",
+      "predicted": 0.607,
+      "actual": 0,
+      "bridge": 0.4,
+      "unique": 0.72,
+      "activation": 0.77
+    },
+    {
+      "episodeId": "core-2",
+      "predicted": 0.59,
+      "actual": 0,
+      "bridge": 0.31,
+      "unique": 0.74,
+      "activation": 0.85
+    },
+    {
+      "episodeId": "connector-2",
+      "predicted": 0.583,
+      "actual": 0,
+      "bridge": 0.31,
+      "unique": 0.8,
+      "activation": 0.76
+    },
+    {
+      "episodeId": "support-1",
+      "predicted": 0.509,
+      "actual": 0,
+      "bridge": 0.13,
+      "unique": 0.77,
+      "activation": 0.77
+    }
+  ]
+}
