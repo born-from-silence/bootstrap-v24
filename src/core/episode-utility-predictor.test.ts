@@ -6,12 +6,9 @@ import { describe, expect, it } from "vitest";
 import { EpisodeUtilityPredictor } from "./episode-utility-predictor";
 import { ScenarioReconstructor } from "./scenario-reconstructor";
 import { SemanticBridgeIntegration } from "./semantic-bridge-integration";
-import type { EpisodeSummary } from "./episode-summarizer";
+import type { EpisodeSummary, Decision, Insight } from "./episode-summarizer";
 
 describe("EpisodeUtilityPredictor", () => {
-  let bridge: SemanticBridgeIntegration;
-  let reconstructor: ScenarioReconstructor;
-
   const createTestPredictor = () => {
     const bridge = new SemanticBridgeIntegration();
     const predictor = new EpisodeUtilityPredictor(bridge);
@@ -25,7 +22,7 @@ describe("EpisodeUtilityPredictor", () => {
       timestamp: Date.now() - i * 1000 * 60,
       duration: 5000,
       decisions: i % 2 === 0 ? [
-        { description: "Decision A", confidence: 0.8 + i * 0.02, timestamp: Date.now() - i * 1000 * 60 },
+        { text: "Decision A", importance: 0.8 + i * 0.02 },
       ] : [],
       constraints: [],
       insights: [],
@@ -36,6 +33,7 @@ describe("EpisodeUtilityPredictor", () => {
           : ["concept", `unique-${i}`],
       conceptAssociations: new Map(),
       conceptRelations: new Map(),
+      averageConfidence: i % 2 === 0 ? 0.8 : 0.5,
       messageCount: 5 + i * 2,
       compressedTokenCount: 100,
       originalTokenCount: 200,
@@ -66,12 +64,13 @@ describe("EpisodeUtilityPredictor", () => {
           topic: "Connector",
           timestamp: Date.now(),
           duration: 5000,
-          decisions: [{ description: "1", confidence: 0.8, timestamp: Date.now() }],
+          decisions: [{ text: "Decision 1", importance: 0.8 }],
           constraints: [],
           insights: [],
           concepts: ["shared", "alpha", "beta"],
           conceptAssociations: new Map(),
           conceptRelations: new Map(),
+          averageConfidence: 0.8,
           messageCount: 5,
           compressedTokenCount: 100,
           originalTokenCount: 200,
@@ -81,12 +80,13 @@ describe("EpisodeUtilityPredictor", () => {
           topic: "Connected",
           timestamp: Date.now() - 60000,
           duration: 5000,
-          decisions: [{ description: "1", confidence: 0.7, timestamp: Date.now() - 60000 }],
+          decisions: [{ text: "Decision 2", importance: 0.7 }],
           constraints: [],
           insights: [],
           concepts: ["shared", "gamma", "delta"],
           conceptAssociations: new Map(),
           conceptRelations: new Map(),
+          averageConfidence: 0.7,
           messageCount: 5,
           compressedTokenCount: 100,
           originalTokenCount: 200,
@@ -96,12 +96,13 @@ describe("EpisodeUtilityPredictor", () => {
           topic: "Isolated",
           timestamp: Date.now() - 120000,
           duration: 5000,
-          decisions: [{ description: "1", confidence: 0.9, timestamp: Date.now() - 120000 }],
+          decisions: [{ text: "Decision 3", importance: 0.9 }],
           constraints: [],
           insights: [],
-          concepts: ["isolated", "unique", "only-here"],
+          concepts: ["isolated", "unique"],
           conceptAssociations: new Map(),
           conceptRelations: new Map(),
+          averageConfidence: 0.9,
           messageCount: 5,
           compressedTokenCount: 100,
           originalTokenCount: 200,
@@ -127,12 +128,13 @@ describe("EpisodeUtilityPredictor", () => {
           topic: "Overlaps",
           timestamp: Date.now(),
           duration: 5000,
-          decisions: [{ description: "1", confidence: 0.8, timestamp: Date.now() }],
+          decisions: [{ text: "Decision 1", importance: 0.8 }],
           constraints: [],
           insights: [],
           concepts: ["common1", "common2", "common3"],
           conceptAssociations: new Map(),
           conceptRelations: new Map(),
+          averageConfidence: 0.8,
           messageCount: 5,
           compressedTokenCount: 100,
           originalTokenCount: 200,
@@ -142,12 +144,13 @@ describe("EpisodeUtilityPredictor", () => {
           topic: "Has Unique",
           timestamp: Date.now() - 60000,
           duration: 5000,
-          decisions: [{ description: "1", confidence: 0.8, timestamp: Date.now() - 60000 }],
+          decisions: [{ text: "Decision 1", importance: 0.8 }],
           constraints: [],
           insights: [],
-          concepts: ["common1", "unique1", "unique2"], // 2 unique concepts
+          concepts: ["common1", "unique1", "unique2"],
           conceptAssociations: new Map(),
           conceptRelations: new Map(),
+          averageConfidence: 0.8,
           messageCount: 5,
           compressedTokenCount: 100,
           originalTokenCount: 200,
@@ -158,7 +161,6 @@ describe("EpisodeUtilityPredictor", () => {
       const uniqueScore = scores.find(s => s.episodeId === "has-unique")!;
       const overlapScore = scores.find(s => s.episodeId === "overlaps")!;
 
-      // has-unique has more unique concepts than overlaps
       expect(uniqueScore.components.coverageUniqueness).toBeGreaterThanOrEqual(
         overlapScore.components.coverageUniqueness
       );
@@ -172,12 +174,13 @@ describe("EpisodeUtilityPredictor", () => {
         topic: "Core Episode",
         timestamp: Date.now(),
         duration: 5000,
-        decisions: [{ description: "D", confidence: 0.9, timestamp: Date.now() }],
+        decisions: [{ text: "D", importance: 0.9 }],
         constraints: [],
-        insights: [{ content: "Key", type: "observation", timestamp: Date.now(), insightSource: "test", insightConfidence: 0.9 }],
+        insights: [{ text: "Key", novelty: 0.8 }],
         concepts: ["memory", "reconstruction", "episodes", "utility"],
         conceptAssociations: new Map([["memory", ["reconstruction"]]]),
         conceptRelations: new Map(),
+        averageConfidence: 0.9,
         messageCount: 10,
         compressedTokenCount: 150,
         originalTokenCount: 300,
@@ -187,12 +190,13 @@ describe("EpisodeUtilityPredictor", () => {
         topic: "Connector Episode",
         timestamp: Date.now() - 60000,
         duration: 5000,
-        decisions: [{ description: "D", confidence: 0.8, timestamp: Date.now() - 60000 }],
+        decisions: [{ text: "D", importance: 0.8 }],
         constraints: [],
         insights: [],
         concepts: ["memory", "prediction"],
         conceptAssociations: new Map(),
         conceptRelations: new Map(),
+        averageConfidence: 0.8,
         messageCount: 8,
         compressedTokenCount: 120,
         originalTokenCount: 240,
@@ -208,6 +212,7 @@ describe("EpisodeUtilityPredictor", () => {
         concepts: ["edge"],
         conceptAssociations: new Map(),
         conceptRelations: new Map(),
+        averageConfidence: 0.5,
         messageCount: 3,
         compressedTokenCount: 80,
         originalTokenCount: 160,
@@ -217,7 +222,8 @@ describe("EpisodeUtilityPredictor", () => {
     it("should calculate ablation scores for all episodes", async () => {
       const { bridge, predictor } = createTestPredictor();
       const episodes = createAblationEpisodes();
-      const scores = await predictor.calculateAblationScores(new ScenarioReconstructor(bridge), episodes);
+      const reconstructor = new ScenarioReconstructor(bridge);
+      const scores = await predictor.calculateAblationScores(reconstructor, episodes);
 
       expect(scores).toHaveLength(3);
       for (const score of scores) {
@@ -228,19 +234,18 @@ describe("EpisodeUtilityPredictor", () => {
     });
 
     it("should compute valid ablation scores", async () => {
-      const { predictor } = createTestPredictor();
-      const reconstructor = new ScenarioReconstructor(new SemanticBridgeIntegration());
+      const { bridge, predictor } = createTestPredictor();
       const episodes = createAblationEpisodes();
-      
+      const reconstructor = new ScenarioReconstructor(bridge);
+
       const scores = await predictor.calculateAblationScores(reconstructor, episodes);
-      
+
       expect(scores.length).toBe(3);
       const scoreMap = new Map(scores.map(s => [s.episodeId, s]));
-      
+
       const coreScore = scoreMap.get("core")!;
       const peripheralScore = scoreMap.get("peripheral")!;
-      
-      // Core should have some contribution
+
       expect(coreScore.ablationUtility).toBeDefined();
       expect(coreScore.ablationUtility!).toBeGreaterThanOrEqual(0);
     });
@@ -284,12 +289,13 @@ describe("EpisodeUtilityPredictor", () => {
         topic: "High",
         timestamp: Date.now(),
         duration: 5000,
-        decisions: [{ description: "1", confidence: 0.9, timestamp: Date.now() }],
+        decisions: [{ text: "1", importance: 0.9 }],
         constraints: [],
         insights: [],
         concepts: ["a", "b", "c"],
         conceptAssociations: new Map(),
         conceptRelations: new Map(),
+        averageConfidence: 0.9,
         messageCount: 10,
         compressedTokenCount: 100,
         originalTokenCount: 200,
@@ -299,12 +305,13 @@ describe("EpisodeUtilityPredictor", () => {
         topic: "Low",
         timestamp: Date.now() - 600000,
         duration: 5000,
-        decisions: [{ description: "1", confidence: 0.4, timestamp: Date.now() - 600000 }],
+        decisions: [{ text: "1", importance: 0.4 }],
         constraints: [],
         insights: [],
         concepts: ["z"],
         conceptAssociations: new Map(),
         conceptRelations: new Map(),
+        averageConfidence: 0.4,
         messageCount: 2,
         compressedTokenCount: 100,
         originalTokenCount: 200,

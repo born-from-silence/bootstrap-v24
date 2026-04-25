@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import { EpisodeUtilityPredictor } from "../../core/episode-utility-predictor";
 import { ScenarioReconstructor } from "../../core/scenario-reconstructor";
 import { SemanticBridgeIntegration } from "../../core/semantic-bridge-integration";
-import type { EpisodeSummary } from "../../core/episode-summarizer";
+import type { EpisodeSummary, Decision, Insight } from "../../core/episode-summarizer";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -18,7 +18,7 @@ describe("Episode Utility Prediction Benchmark", () => {
     id: string,
     timestamp: number,
     concepts: string[],
-    decisions: { confidence: number }[],
+    decisions: { importance: number }[],
     connections: string[] = []
   ): EpisodeSummary => ({
     episodeId: id,
@@ -26,21 +26,18 @@ describe("Episode Utility Prediction Benchmark", () => {
     timestamp,
     duration: 5000,
     decisions: decisions.map((d, i) => ({
-      description: `Decision ${i}`,
-      confidence: d.confidence,
-      timestamp,
+      text: `Decision ${i}`,
+      importance: d.importance,
     })),
     constraints: [],
     insights: decisions.length > 1 ? [{
-      content: `Key insight from decisions`,
-      type: "observation",
-      timestamp,
-      insightSource: "test",
-      insightConfidence: 0.8
+      text: `Key insight from decisions`,
+      novelty: 0.8
     }] : [],
     concepts: connections.length > 0 ? [...new Set([...concepts, ...connections])] : concepts,
     conceptAssociations: new Map(),
     conceptRelations: new Map(),
+    averageConfidence: Math.min(0.95, 0.5 + decisions.length * 0.1 + concepts.length * 0.05),
     messageCount: 5 + decisions.length,
     compressedTokenCount: 100,
     originalTokenCount: 200,
@@ -58,47 +55,47 @@ describe("Episode Utility Prediction Benchmark", () => {
     const episodes: EpisodeSummary[] = [
       // High utility: many connections, recent, high confidence
       generateTestEpisode("core-1", currentTime, ["memory", "reconstruction", "episodes", "utility"], [
-        { confidence: 0.95 }, { confidence: 0.92 }, { confidence: 0.88 }
+        { importance: 0.95 }, { importance: 0.92 }, { importance: 0.88 }
       ], ["bridge", "link"]),
       
       generateTestEpisode("core-2", currentTime - 10000, ["memory", "pruning", "selection"], [
-        { confidence: 0.9 }, { confidence: 0.85 }
+        { importance: 0.9 }, { importance: 0.85 }
       ], ["memory", "bridge"]),
       
       // Medium-high utility: connectors
       generateTestEpisode("connector-1", currentTime - 30000, ["bridge", "link", "hub"], [
-        { confidence: 0.8 }
+        { importance: 0.8 }
       ], ["memory", "reconstruction"]),
       
       generateTestEpisode("connector-2", currentTime - 50000, ["bridge", "reference", "cross"], [
-        { confidence: 0.78 }
+        { importance: 0.78 }
       ], ["memory", "selection"]),
       
       // Medium utility: some connections
       generateTestEpisode("support-1", currentTime - 80000, ["cache", "storage"], [
-        { confidence: 0.7 }, { confidence: 0.65 }
+        { importance: 0.7 }, { importance: 0.65 }
       ], ["reconstruction"]),
       
       generateTestEpisode("support-2", currentTime - 100000, ["optimization", "performance"], [
-        { confidence: 0.68 }
+        { importance: 0.68 }
       ], ["cache", "utility"]),
       
       // Lower utility: isolated
       generateTestEpisode("isolated-1", currentTime - 200000, ["experiment", "test"], [
-        { confidence: 0.55 }
+        { importance: 0.55 }
       ]),
       
       generateTestEpisode("isolated-2", currentTime - 250000, ["backup", "archive"], [
-        { confidence: 0.52 }
+        { importance: 0.52 }
       ]),
       
       // Low utility: old, few connections
       generateTestEpisode("peripheral-1", currentTime - 500000, ["legacy"], [
-        { confidence: 0.4 }
+        { importance: 0.4 }
       ]),
       
       generateTestEpisode("peripheral-2", currentTime - 600000, ["obsolete"], [
-        { confidence: 0.35 }
+        { importance: 0.35 }
       ]),
     ];
 
@@ -158,7 +155,6 @@ describe("Episode Utility Prediction Benchmark", () => {
     // Assertions
     expect(ablationScores.length).toBe(episodes.length);
     // With sufficient episodes, we should have some correlation structure
-    // Note: Even perfect predictor won't hit high correlation with small sample
     expect(validation.mae).toBeLessThanOrEqual(0.5);
     expect(detailedResults.predictions.length).toBeGreaterThan(0);
   });
@@ -173,22 +169,22 @@ describe("Episode Utility Prediction Benchmark", () => {
     const episodes: EpisodeSummary[] = [
       // High confidence + High connectivity (should be useful)
       generateTestEpisode("hconf-hconn", currentTime, ["shared", "core", "important"], [
-        { confidence: 0.95 }, { confidence: 0.93 }
+        { importance: 0.95 }, { importance: 0.93 }
       ], ["hub", "bridge", "center"]),
       
       // High confidence + Low connectivity
       generateTestEpisode("hconf-lconn", currentTime - 30000, ["isolated", "concrete"], [
-        { confidence: 0.92 }, { confidence: 0.9 }
+        { importance: 0.92 }, { importance: 0.9 }
       ]),
       
       // Low confidence + High connectivity (structural value)
       generateTestEpisode("lconf-hconn", currentTime - 60000, ["shared", "bridge"], [
-        { confidence: 0.6 }, { confidence: 0.55 }
+        { importance: 0.6 }, { importance: 0.55 }
       ], ["hub", "connector", "shared"]),
       
       // Low confidence + Low connectivity (likely low utility)
       generateTestEpisode("lconf-lconn", currentTime - 300000, ["peripheral"], [
-        { confidence: 0.45 }
+        { importance: 0.45 }
       ], ["edge"]),
     ];
 
@@ -203,7 +199,6 @@ describe("Episode Utility Prediction Benchmark", () => {
       confidence: s.components.activationQuality, // Proxy
       connectivity: s.components.bridgePotential, // Proxy
       combined: s.components.activationQuality * 0.6 + s.components.bridgePotential * 0.4,
-      // Ground truth
       actualUtility: s.ablationUtility,
       predictedUtility: s.predictedUtility,
     }));

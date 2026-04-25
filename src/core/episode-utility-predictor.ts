@@ -367,7 +367,7 @@ export class EpisodeUtilityPredictor {
     
     // Confidence (average)
     const avgConfidence = episode.decisions?.length > 0
-      ? episode.decisions.reduce((sum, d) => sum + (d.confidence || 0.5), 0) / episode.decisions.length
+      ? episode.decisions.reduce((sum, d) => sum + (d.importance || 0.5), 0) / episode.decisions.length
       : 0.5;
     
     // Decision richness (normalized to sweet spot of 3-5 decisions)
