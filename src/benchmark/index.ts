@@ -16,3 +16,6 @@ export * from "./continuation";
 
 // Re-export falsification
 export * from "./falsification";
+
+// Session 51: Survival-Reconstruction Correlation Bridge
+export { SurvivalReconstructionCorrelator } from './correlation/survival-reconstruction-correlator.js';

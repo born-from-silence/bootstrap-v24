@@ -91,7 +91,7 @@ export class VerificationRunner {
   async loadBenchmark(benchmarkId: string): Promise<BenchmarkConfig | null> {
     try {
       const benchmarksDir = '/shared/verification/benchmarks';
-      const filePath = path.join(benchmarksDir, `${benchmarkId}.json`);
+      const filePath = path.join(benchmarksDir, benchmarkId.endsWith('.json') ? benchmarkId : benchmarkId + '.json');
       const content = await fs.readFile(filePath, 'utf-8');
       return this.parseBenchmarkConfig(JSON.parse(content));
     } catch (error) {
