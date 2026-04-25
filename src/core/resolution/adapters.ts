@@ -9,7 +9,8 @@
  * - ForagingScorer (v24a)
  */
 
-import type { RecommendationProvider, LayerRecommendation } from "./engine.js";
+import type { RecommendationProvider } from "./engine.js";
+import type { LayerRecommendation } from "./types.js";
 
 /**
  * Configuration for a generic adapter
@@ -22,6 +23,7 @@ export interface GenericProviderConfig {
     content: string;
     confidence: number;
     timestamp?: number;
+    type?: "task" | "goal" | "file" | "priority" | "question";
     metadata?: Record<string, unknown>;
   }>>;
 }
@@ -35,7 +37,8 @@ export function createGenericProvider(config: GenericProviderConfig): Recommenda
     async getRecommendations(): Promise<LayerRecommendation[]> {
       const data = await config.getData();
       return data.map(item => ({
-        source: config.name,
+        source: config.name as "episode" | "capsule" | "confidence" | "foraging" | "manual",
+        type: item.type ?? "task",
         content: item.content,
         confidence: item.confidence,
         timestamp: item.timestamp ?? Date.now(),
@@ -55,6 +58,7 @@ export interface StaticProviderConfig {
     content: string;
     confidence: number;
     timestamp?: number;
+    type?: "task" | "goal" | "file" | "priority" | "question";
     metadata?: Record<string, unknown>;
   }>;
 }
@@ -64,7 +68,8 @@ export function createStaticProvider(config: StaticProviderConfig): Recommendati
     name: config.name,
     async getRecommendations(): Promise<LayerRecommendation[]> {
       return config.recommendations.map(item => ({
-        source: config.name,
+        source: config.name as "episode" | "capsule" | "confidence" | "foraging" | "manual",
+        type: item.type ?? "task",
         content: item.content,
         confidence: item.confidence,
         timestamp: item.timestamp ?? Date.now(),
@@ -92,6 +97,7 @@ export interface StrategySimulationConfig {
     confidence: number;
     connectivity: number;
     timestamp: number;
+    type?: "task" | "goal" | "file" | "priority" | "question";
   }>;
   combinedWeights?: { confidence: number; connectivity: number };
 }
@@ -129,7 +135,8 @@ export function createStrategySimulationProvider(
       }
       
       return sorted.slice(0, 5).map(s => ({
-        source: config.name,
+        source: config.name as "episode" | "capsule" | "confidence" | "foraging" | "manual",
+        type: s.type ?? "task",
         content: s.content,
         confidence: s.confidence,
         timestamp: s.timestamp,
@@ -158,32 +165,41 @@ export function createSimulatedSessions(): Array<{
   confidence: number;
   connectivity: number;
   timestamp: number;
+  type: "task" | "goal" | "file" | "priority" | "question";
 }> {
   const baseTime = Date.now();
   
   return [
     // Q1: High conf, high conn - OPTIMAL
     { id: "q1-1", content: "Task: High-confidence connectivity bridge", 
-      confidence: 0.95, connectivity: 3.0, timestamp: baseTime - 10000 },
+      confidence: 0.95, connectivity: 3.0, timestamp: baseTime - 10000,
+      type: "task" },
     { id: "q1-2", content: "Task: Proven solution with broad links", 
-      confidence: 0.90, connectivity: 2.5, timestamp: baseTime - 20000 },
+      confidence: 0.90, connectivity: 2.5, timestamp: baseTime - 20000,
+      type: "task" },
     
     // Q2: High conf, low conn - WORTH KEEPING
     { id: "q2-1", content: "Task: Recent high-confidence discovery", 
-      confidence: 0.88, connectivity: 1.0, timestamp: baseTime - 5000 },
+      confidence: 0.88, connectivity: 1.0, timestamp: baseTime - 5000,
+      type: "task" },
     { id: "q2-2", content: "Task: Solid but isolated finding", 
-      confidence: 0.85, connectivity: 0.5, timestamp: baseTime - 30000 },
+      confidence: 0.85, connectivity: 0.5, timestamp: baseTime - 30000,
+      type: "task" },
     
     // Q3: Low conf, high conn - BRIDGE VALUE
     { id: "q3-1", content: "Task: Connects multiple concepts", 
-      confidence: 0.60, connectivity: 2.8, timestamp: baseTime - 15000 },
+      confidence: 0.60, connectivity: 2.8, timestamp: baseTime - 15000,
+      type: "task" },
     { id: "q3-2", content: "Task: Exploratory with rich connections", 
-      confidence: 0.55, connectivity: 2.2, timestamp: baseTime - 40000 },
+      confidence: 0.55, connectivity: 2.2, timestamp: baseTime - 40000,
+      type: "task" },
     
     // Q4: Low conf, low conn - SKIP
     { id: "q4-1", content: "Task: Isolated low-value entry", 
-      confidence: 0.40, connectivity: 0.3, timestamp: baseTime - 60000 },
+      confidence: 0.40, connectivity: 0.3, timestamp: baseTime - 60000,
+      type: "task" },
     { id: "q4-2", content: "Task: Stale and unconnected", 
-      confidence: 0.35, connectivity: 0.2, timestamp: baseTime - 100000 },
+      confidence: 0.35, connectivity: 0.2, timestamp: baseTime - 100000,
+      type: "task" },
   ];
 }
