@@ -16,7 +16,8 @@
 
 import type { SessionNode, SessionGraph } from "./session-graph.js";
 import type { EpisodeSummary } from "./episode-summarizer.js";
-import { ConfidenceTier, CONFIDENCE_TIERS } from "./confidence-schema.js";
+import type { ConfidenceTier } from "./confidence-schema.js";
+import { CONFIDENCE_TIERS } from "./confidence-schema.js";
 
 /**
  * Reconstructed context from all memory layers
@@ -71,7 +72,7 @@ interface SummaryItem {
 export interface RankedItem extends ScoredItem {
   priorityScore: number;
   rank: number;
-  confidenceTier: ConfidenceTier;
+  confidenceTier: ConfidenceTier | null;
   recommendation: string;
 }
 

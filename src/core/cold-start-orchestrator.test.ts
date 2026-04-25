@@ -13,7 +13,7 @@ import {
   RankedItem,
   ConceptBridge,
 } from "./cold-start-orchestrator.js";
-import { SessionNode, SessionGraph } from "./session-graph.js";
+import type { SessionNode, SessionGraph } from "./session-graph.js";
 
 // Mock SessionGraph for testing
 class MockSessionGraph {
