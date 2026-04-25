@@ -263,7 +263,7 @@ export function compareCoverageStrategies(rounds = 3): {
   }
 
   const staticAvg = staticSum / rounds;
-  const learnedAvg = learnedAvg / rounds;
+  const learnedAvg = learnedSum / rounds;
   const improvement = ((learnedAvg - staticAvg) / staticAvg) * 100;
 
   return { staticAvg, learnedAvg, improvement };
