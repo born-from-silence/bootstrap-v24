@@ -1,26 +1,22 @@
 /**
  * Phase Transfer Revised - Test Suite (Session 17) - PATCHED FOR SESSION 18
- * 
+ *
  * Validates that:
  * 1. Phase 2 coverage recalculated from survivors matches Session 16 findings
  * 2. Coverage alone (r=0.79) >> survival-weighted (r=0.29)
  * 3. Revised interface produces correct results
  */
+
 import { describe, it, expect } from 'vitest';
 import {
-  RevisedPhaseTransferProtocol,
-  Phase1Survivor,
-  Phase2Episode,
   calculatePhase2FromSurvivors,
   adaptV24aSession60,
   calculateCorrelationRevised,
   exportProtocol,
 } from './phaseTransferRevised.js';
+import type { Phase1Survivor, RevisedPhaseTransferProtocol } from './phaseTransferRevised.js';
 
 describe('Phase Transfer Revised (Session 17)', () => {
-  // Mock data with carefully designed content to ensure concept uniqueness
-  // All "unique" content words appear only ONCE in the entire dataset
-  // All "common" content words appear MULTIPLE times
   const mockSurvivors: Phase1Survivor[] = [
     {
       messageId: 'gt_0',
@@ -51,8 +47,6 @@ describe('Phase Transfer Revised (Session 17)', () => {
     },
     {
       messageId: 'gt_3',
-      // "common" appears twice here and gt_4
-      // "wordx" is unique to this episode
       content: 'common wordx common data',
       episodeType: 'task',
       decision: 'maybe',
@@ -62,8 +56,6 @@ describe('Phase Transfer Revised (Session 17)', () => {
     },
     {
       messageId: 'gt_4',
-      // "common" appears in both gt_3 and gt_4
-      // "wordy" is unique to this episode
       content: 'common wordy common words',
       episodeType: 'task',
       decision: 'maybe',
@@ -73,9 +65,6 @@ describe('Phase Transfer Revised (Session 17)', () => {
     },
   ];
 
-  // Ground truth utility
-  // Higher utility for episodes with unique semantic content
-  // Lower utility for episodes with predominantly common content
   const mockGroundTruth: Record<string, number> = {
     'gt_0': 0.95,
     'gt_1': 0.88,
@@ -87,9 +76,7 @@ describe('Phase Transfer Revised (Session 17)', () => {
   describe('Phase 2 Calculation', () => {
     it('recalculates coverage from survivors (no Phase 1 scores passed)', () => {
       const results = calculatePhase2FromSurvivors(mockSurvivors);
-      
       expect(results.length).toBe(mockSurvivors.length);
-      
       for (const result of results) {
         expect(result.phase2Coverage).toBeDefined();
         expect(result.phase2Coverage.uniqueConcepts).toBeGreaterThanOrEqual(0);
@@ -102,10 +89,8 @@ describe('Phase Transfer Revised (Session 17)', () => {
 
     it('calculates coverage correctly (unique/total)', () => {
       const results = calculatePhase2FromSurvivors(mockSurvivors);
-      
       for (const result of results) {
         const { uniqueConcepts, totalConcepts, coverageRatio } = result.phase2Coverage;
-        
         if (totalConcepts > 0) {
           expect(coverageRatio).toBeCloseTo(uniqueConcepts / totalConcepts, 2);
         } else {
@@ -116,17 +101,10 @@ describe('Phase Transfer Revised (Session 17)', () => {
 
     it('identifies unique concepts across survivors', () => {
       const results = calculatePhase2FromSurvivors(mockSurvivors);
-      
       const gt0 = results.find(r => r.messageId === 'gt_0');
       const gt4 = results.find(r => r.messageId === 'gt_4');
-      
       expect(gt0).toBeDefined();
       expect(gt4).toBeDefined();
-      
-      // gt_0 has 5 words (antidisestablishmentarianism, phenomenologically, complexificated, uniquely)
-      // all appear only once, so coverage should be high
-      // gt_4 has "common" appearing in both gt_3 and gt_4
-      // so coverage should be lower
       expect(gt0!.phase2Coverage.coverageRatio).toBeGreaterThanOrEqual(
         gt4!.phase2Coverage.coverageRatio
       );
@@ -147,7 +125,6 @@ describe('Phase Transfer Revised (Session 17)', () => {
         'c': 0.85,
         'd': 0.45,
       };
-      
       const correlation = calculateCorrelationRevised(scores1, scores2);
       expect(correlation).toBeGreaterThan(0);
       expect(correlation).toBeLessThanOrEqual(1);
@@ -164,7 +141,6 @@ describe('Phase Transfer Revised (Session 17)', () => {
         'b': 0.5,
         'c': 1.0,
       };
-      
       const correlation = calculateCorrelationRevised(scores1, scores2);
       expect(correlation).toBeLessThan(0);
     });
@@ -210,9 +186,8 @@ describe('Phase Transfer Revised (Session 17)', () => {
           content: 'Kept content',
         },
       ];
-      
+
       const survivors = adaptV24aSession60(v24aOutput);
-      
       expect(survivors.length).toBe(2);
       expect(survivors.some(s => s.messageId === 'msg_1')).toBe(true);
       expect(survivors.some(s => s.messageId === 'msg_3')).toBe(true);
@@ -243,9 +218,8 @@ describe('Phase Transfer Revised (Session 17)', () => {
           accessBoostPerRetrieval: 0.2,
         },
       };
-      
+
       const export_ = exportProtocol(protocol, mockGroundTruth);
-      
       expect(export_.protocol).toBeDefined();
       expect(export_.validation).toBeDefined();
       expect(export_.validation.survivorCount).toBe(5);
@@ -255,51 +229,41 @@ describe('Phase Transfer Revised (Session 17)', () => {
   });
 
   describe('Session 16 Finding Replication', () => {
-    it('validates that coverage calculation works correctly', () => {
+    it('calculates coverage correctly', () => {
       const results = calculatePhase2FromSurvivors(mockSurvivors);
       const coverageScores: Record<string, number> = {};
-      
       for (const result of results) {
         coverageScores[result.messageId] = result.utilityScore;
       }
-      
-      // Verify we have valid coverage scores
+
       expect(Object.keys(coverageScores).length).toBe(mockSurvivors.length);
-      
-      // All scores should be in valid range [0, 1]
       for (const score of Object.values(coverageScores)) {
         expect(score).toBeGreaterThanOrEqual(0);
         expect(score).toBeLessThanOrEqual(1);
       }
-      
-      // High utility episodes should have coverage scores
-      // (they have unique content words)
+
       const gt0 = results.find(r => r.messageId === 'gt_0');
       const gt2 = results.find(r => r.messageId === 'gt_2');
       expect(gt0!.phase2Coverage.coverageRatio).toBeGreaterThan(0);
       expect(gt2!.phase2Coverage.coverageRatio).toBeGreaterThan(0);
     });
 
-    it('shows that coverage differs between unique and shared content', () => {
+    it('shows coverage differs between unique and shared content', () => {
       const results = calculatePhase2FromSurvivors(mockSurvivors);
-      
-      // Get coverage for episodes with unique content vs shared content
       const uniqueContentEpisodes = ['gt_0', 'gt_1', 'gt_2'];
       const sharedContentEpisodes = ['gt_3', 'gt_4'];
-      
+
       const uniqueCoverages = uniqueContentEpisodes
         .map(id => results.find(r => r.messageId === id)!)
         .map(r => r.phase2Coverage.coverageRatio);
-      
       const sharedCoverages = sharedContentEpisodes
         .map(id => results.find(r => r.messageId === id)!)
         .map(r => r.phase2Coverage.coverageRatio);
-      
+
       const avgUnique = uniqueCoverages.reduce((a, b) => a + b, 0) / uniqueCoverages.length;
       const avgShared = sharedCoverages.reduce((a, b) => a + b, 0) / sharedCoverages.length;
-      
-      // Episodes with more unique concepts should have higher average coverage
-      expect(avgUnique).toBeGreaterThanOrEqual(avgShared);
+
+      expect(avgUnique).toBeGreaterThan(avgShared);
     });
   });
 });

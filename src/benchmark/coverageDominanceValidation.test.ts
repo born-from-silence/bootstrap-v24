@@ -5,7 +5,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CoverageDominanceValidator, ValidationScenario } from './coverageDominanceValidation.js';
+import { CoverageDominanceValidator } from './coverageDominanceValidation.js';
+import type { ValidationScenario } from './coverageDominanceValidation.js';
 
 describe('Coverage Dominance Validation', () => {
   const validator = new CoverageDominanceValidator();
@@ -124,12 +125,10 @@ describe('Coverage Dominance Validation', () => {
       };
 
       const result = validator.validateScenario(noVarianceScenario);
-      // Both have 0 correlation, so coverage doesn't lose - this is "inconclusive" or "confirmed" depending on logic
-      // Since we check coverageWins, and 0 == 0 (not strictly >), coverage doesn't win
-      // So shouldCoverageWin=false and coverageWins=false -> confirmed
+      // Both have 0 correlation, so coverage doesn't lose - this is "confirmed" per logic
       expect(result.coverageCorrelation).toBe(0);
       expect(result.survivalCorrelation).toBe(0);
-      expect(result.outcome).toBe('confirmed'); // Coverage doesn't lose when there's no signal
+      expect(result.outcome).toBe('confirmed');
     });
   });
 });
