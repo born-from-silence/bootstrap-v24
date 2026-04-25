@@ -8,7 +8,8 @@
  * - Conflict grouping
  */
 
-import { ConflictDetector, Memory, Assertion } from './conflict-detector';
+import { ConflictDetector } from './conflict-detector';
+import type { Memory, Assertion } from './conflict-detector';
 
 describe('ConflictDetector', () => {
   const detector = new ConflictDetector();

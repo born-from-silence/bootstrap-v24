@@ -16,8 +16,10 @@
  * - survivalScore ≠ utility (v24c falsified)
  */
 
-import { ConflictDetector, ConflictGroup, Memory } from './conflict-detector';
-import { ConflictResolver, ResolutionContext, ResolutionResult } from './conflict-resolver';
+import { ConflictDetector } from './conflict-detector';
+import type { ConflictGroup, Memory } from './conflict-detector';
+import { ConflictResolver } from './conflict-resolver';
+import type { ResolutionContext, ResolutionResult } from './conflict-resolver';
 
 export interface Phase1Output {
   id: string;
@@ -103,7 +105,12 @@ export class ConflictResolutionPipeline {
         timestamp: s.timestamp,
         coverageUniqueness,
         concepts: s.concepts,
-        assertions: s.assertions
+        assertions: s.assertions.map(a => ({
+          subject: a.subject,
+          predicate: a.predicate,
+          object: a.object,
+          confidence: a.confidence
+        }))
       };
     });
   }
@@ -153,4 +160,4 @@ export class ConflictResolutionPipeline {
   }
 }
 
-export { ResolutionContext, ResolutionResult };
+export type { ResolutionContext, ResolutionResult };

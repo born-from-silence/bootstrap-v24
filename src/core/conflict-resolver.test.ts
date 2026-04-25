@@ -10,30 +10,30 @@
  * Tests based on v24a's suggested cases + original Session 55 cases.
  */
 
-import { ConflictResolver, ResolutionContext } from './conflict-resolver';
-import { ConflictGroup, Conflict } from './conflict-detector';
-import { Memory } from './conflict-detector';
+import { ConflictResolver } from './conflict-resolver';
+import type { ResolutionContext } from './conflict-resolver';
+import type { ConflictGroup, Memory } from './conflict-detector';
 
 describe('ConflictResolver', () => {
-  const mockMemories = (isNewest: boolean = false): Memory[] => [
+  const mockMemories = (): Memory[] => [
     {
-      id: 'msg_old',
+      id: 'mem_old',
       content: 'User prefers Python',
-      timestamp: 0,  // Old
-      coverageUniqueness: 0.7,  // High entrenchment
+      timestamp: 0,
+      coverageUniqueness: 0.7,
       concepts: ['user', 'preference'],
       assertions: [{ subject: 'user', predicate: 'prefers', object: 'Python', confidence: 0.8 }]
     },
     {
-      id: 'msg_new',
+      id: 'mem_new',
       content: 'User prefers Rust',
-      timestamp: 100,  // New
-      coverageUniqueness: 0.5,  // Lower entrenchment
+      timestamp: 100,
+      coverageUniqueness: 0.5,
       concepts: ['user', 'preference'],
       assertions: [{ subject: 'user', predicate: 'prefers', object: 'Rust', confidence: 0.9 }]
     },
     {
-      id: 'msg_highest_conf',
+      id: 'mem_highest_conf',
       content: 'API limit is 500',
       timestamp: 50,
       coverageUniqueness: 0.3,
@@ -41,7 +41,7 @@ describe('ConflictResolver', () => {
       assertions: [{ subject: 'api', predicate: 'limit', object: '500', confidence: 0.95 }]
     },
     {
-      id: 'msg_low_conf',
+      id: 'mem_low_conf',
       content: 'API limit is 100',
       timestamp: 10,
       coverageUniqueness: 0.4,
@@ -56,11 +56,11 @@ describe('ConflictResolver', () => {
       const resolver = new ConflictResolver(memories);
 
       const group: ConflictGroup = {
-        memories: ['msg_old', 'msg_new'],
+        memories: ['mem_old', 'mem_new'],
         dominantConcept: 'user',
         conflicts: [{
-          memoryA: 'msg_old',
-          memoryB: 'msg_new',
+          memoryA: 'mem_old',
+          memoryB: 'mem_new',
           type: 'preference',
           severity: 0.8,
           sharedConcepts: ['user'],
@@ -74,7 +74,7 @@ describe('ConflictResolver', () => {
       const result = resolver.resolve(group, { type: 'preference' });
 
       expect(result.strategy).toBe('entrenchment-highest');
-      expect(result.winnerId).toBe('msg_old');  // Higher coverage (0.7 vs 0.5)
+      expect(result.winnerId).toBe('mem_old');
       expect(result.confidence).toBeGreaterThan(0.8);
     });
   });
@@ -85,11 +85,11 @@ describe('ConflictResolver', () => {
       const resolver = new ConflictResolver(memories);
 
       const group: ConflictGroup = {
-        memories: ['msg_old', 'msg_new'],
+        memories: ['mem_old', 'mem_new'],
         dominantConcept: 'user',
         conflicts: [{
-          memoryA: 'msg_old',
-          memoryB: 'msg_new',
+          memoryA: 'mem_old',
+          memoryB: 'mem_new',
           type: 'preference',
           severity: 0.8,
           sharedConcepts: ['user'],
@@ -100,15 +100,13 @@ describe('ConflictResolver', () => {
         }]
       };
 
-      // Force temporal strategy by setting context
       const context: ResolutionContext = {
         type: 'temporal',
         timestamp: 200
       };
       const result = resolver.resolve(group, context);
 
-      // Should prefer latest (msg_new) with timestamp 100 vs 0
-      expect(result.winnerId).toBe('msg_new');
+      expect(result.winnerId).toBe('mem_new');
     });
   });
 
@@ -118,11 +116,11 @@ describe('ConflictResolver', () => {
       const resolver = new ConflictResolver(memories);
 
       const group: ConflictGroup = {
-        memories: ['msg_highest_conf', 'msg_low_conf'],
+        memories: ['mem_highest_conf', 'mem_low_conf'],
         dominantConcept: 'api',
         conflicts: [{
-          memoryA: 'msg_highest_conf',
-          memoryB: 'msg_low_conf',
+          memoryA: 'mem_highest_conf',
+          memoryB: 'mem_low_conf',
           type: 'factual',
           severity: 0.9,
           sharedConcepts: ['api', 'limit'],
@@ -162,11 +160,11 @@ describe('ConflictResolver', () => {
       const resolver = new ConflictResolver(memories);
 
       const group: ConflictGroup = {
-        memories: ['msg_old', 'msg_new'],
+        memories: ['mem_old', 'mem_new'],
         dominantConcept: 'user',
         conflicts: [{
-          memoryA: 'msg_old',
-          memoryB: 'msg_new',
+          memoryA: 'mem_old',
+          memoryB: 'mem_new',
           type: 'preference',
           severity: 0.8,
           sharedConcepts: ['user'],
@@ -177,11 +175,9 @@ describe('ConflictResolver', () => {
         }]
       };
 
-      // For current preference query: use entrenchment (default)
       const result = resolver.resolve(group, { type: 'preference' });
       
-      // Winner is msg_old due to higher coverage uniqueness
-      expect(result.winnerId).toBe('msg_old');
+      expect(result.winnerId).toBe('mem_old');
       expect(result.winnerMemory?.assertions[0].object).toBe('Python');
     });
 
@@ -190,11 +186,11 @@ describe('ConflictResolver', () => {
       const resolver = new ConflictResolver(memories);
 
       const group: ConflictGroup = {
-        memories: ['msg_low_conf', 'msg_highest_conf'],
+        memories: ['mem_low_conf', 'mem_highest_conf'],
         dominantConcept: 'api',
         conflicts: [{
-          memoryA: 'msg_low_conf',
-          memoryB: 'msg_highest_conf',
+          memoryA: 'mem_low_conf',
+          memoryB: 'mem_highest_conf',
           type: 'factual',
           severity: 0.9,
           sharedConcepts: ['api', 'limit'],
@@ -207,7 +203,6 @@ describe('ConflictResolver', () => {
 
       const result = resolver.resolve(group, { type: 'factual' });
       
-      // For factual conflicts, should prefer higher confidence
       expect(result.strategy).toBe('confidence-highest');
     });
   });
