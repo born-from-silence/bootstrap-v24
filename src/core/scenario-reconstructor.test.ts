@@ -362,6 +362,7 @@ describe('ScenarioReconstructor', () => {
       }],
       coherence: 0.85,
       coverage: 1.0,
+  uniqueness: 0.75,
     };
     
     it('should format for display', () => {

@@ -348,7 +348,7 @@ describe("EpisodeUtilityPredictor", () => {
       const exported = predictor.exportForValidation(mockScores);
       expect(exported).toHaveLength(1);
       expect(exported[0].episodeId).toBe("ep-1");
-      expect(typeof exported[0].predictedUtility).toBe('number');
+      expect(typeof exported[0].predicted).toBe('number');
     });
   });
 });
