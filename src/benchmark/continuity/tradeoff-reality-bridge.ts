@@ -8,6 +8,8 @@
 import type { TradeOffScenario } from './trade-off-benchmark.js';
 
 export interface ChainLink {
+  
+
   id: string;
   content: string;
   dependsOn: string[];
