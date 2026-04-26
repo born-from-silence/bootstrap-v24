@@ -26,6 +26,7 @@ import {
 } from './tradeoff-reality-bridge.js';
 
 export interface ReasoningLink extends ChainLink {
+  timestamp: number;  // For recency sorting
   reasoningStep: number;
   dependencies: string[];
   isNoise: boolean;

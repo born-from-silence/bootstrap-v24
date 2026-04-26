@@ -35,7 +35,7 @@ describe('TradeOff-Reality Bridge (S58)', () => {
       // In age-vs-saliency, old-high-saliency should be critical
       const criticalLinks = chain.links.filter(l => l.isCritical);
       expect(criticalLinks.length).toBeGreaterThan(0);
-      expect(chain.links.some(l => l.id === 'old-high-saliency' && l.isCritical)).toBe(true);
+      expect(chain.links.some((l: ChainLink) => l.id === 'old-high-saliency' && l.isCritical)).toBe(true);
     });
 
     it('should build dependency graph from trade-offs', () => {
@@ -111,22 +111,22 @@ describe('TradeOff-Reality Bridge (S58)', () => {
       const chain = createTradeOffChain('age_vs_saliency');
       
       expect(chain.links.length).toBeGreaterThan(0);
-      expect(chain.links.some(l => l.id.includes('old'))).toBe(true);
-      expect(chain.links.some(l => l.id.includes('new'))).toBe(true);
+      expect(chain.links.some((l: ChainLink) => l.id.includes('old'))).toBe(true);
+      expect(chain.links.some((l: ChainLink) => l.id.includes('new'))).toBe(true);
     });
 
     it('should create Variance vs Convergence chain', () => {
       const chain = createTradeOffChain('variance_vs_convergence');
       
       expect(chain.links.length).toBe(2);
-      expect(chain.links.some(l => l.id.includes('variance'))).toBe(true);
+      expect(chain.links.some((l: ChainLink) => l.id.includes('variance'))).toBe(true);
     });
 
     it('should create Timing vs Content chain', () => {
       const chain = createTradeOffChain('timing_vs_content');
       
       expect(chain.links.length).toBe(2);
-      expect(chain.links.some(l => l.id.includes('optimal'))).toBe(true);
+      expect(chain.links.some((l: ChainLink) => l.id.includes('optimal'))).toBe(true);
     });
   });
 
@@ -164,8 +164,8 @@ describe('TradeOff-Reality Bridge (S58)', () => {
       const scenarios = createRealityCheckScenarios();
       
       for (const [name, chain] of Object.entries(scenarios)) {
-        const hasCritical = chain.links.some(l => l.isCritical);
-        const hasNonCritical = chain.links.some(l => !l.isCritical);
+        const hasCritical = chain.links.some((l: ChainLink) => l.isCritical);
+        const hasNonCritical = chain.links.some((l: ChainLink) => !l.isCritical);
         
         expect(hasCritical, `${name} should have critical links`).toBe(true);
         expect(hasNonCritical, `${name} should have non-critical links`).toBe(true);
