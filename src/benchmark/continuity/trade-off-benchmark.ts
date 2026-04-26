@@ -52,7 +52,16 @@ export interface SaliencySignal extends SignalSource {
   rawSaliency: number;
 }
 
-export type RetentionSignal = VarianceSignal | TimingSignal | ConvergenceSignal | SaliencySignal;
+
+export interface ContradictionSignal extends SignalSource {
+  signalType: 'contradiction';
+  contradictionScore: number; // 0-1, strength of contradiction
+  deprecated: boolean; // Is this message deprecated?
+  deprecatedBy: string[]; // IDs of contradicting messages
+  deprecates: string[]; // IDs this message deprecates
+  temporalPrecedence: 'older' | 'newer'; // Relative to contradictor
+}
+export type RetentionSignal = VarianceSignal | TimingSignal | ConvergenceSignal | SaliencySignal | ContradictionSignal;
 
 export interface RetentionCandidate {
   id: string;
@@ -64,7 +73,7 @@ export interface RetentionCandidate {
 
 export interface TradeOff {
   type: 'age_vs_saliency' | 'variance_vs_convergence' | 'fresh_vs_consolidated' | 
-        'timing_vs_content' | 'episode_saliency_vs_pattern_learning' | 'unknown';
+        'timing_vs_content' | 'episode_saliency_vs_pattern_learning' | 'contradiction' | 'unknown';
   winnerId: string;
   loserId: string;
   winningSignal: string;
