@@ -1,0 +1,19 @@
+// This extracts the fixed extractKeywords method
+  private extractKeywords(text: string): string[] {
+    if (!text) return [];
+    const stopwords = new Set([
+      'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'this',
+      'that', 'with', 'have', 'will', 'from', 'they', 'been', 'their', 'what',
+      'when', 'where', 'who', 'how', 'why', 'should', 'our', 'use', 'the', 'is',
+      'it', 'has', 'had', 'his', 'her', 'was', 'were', 'has', 'had',
+    ]);
+    // Split on whitespace and punctuation
+    const tokens = text
+      .toLowerCase()
+      .replace(/[^\w\s]/g, ' ') // Replace punctuation with space
+      .split(/\s+/) // Split on whitespace
+      .filter(w => w.length >= 1) // Allow single chars (handles X, Y, etc.)
+      .filter(w => !stopwords.has(w)); // Remove stopwords
+    // Normalize: keep unique terms
+    return [...new Set(tokens)];
+  }

@@ -245,7 +245,7 @@ export class ContradictionDetector {
   
   /**
    * Extract keywords from text
-   * Improved: 2-char min, preserve technical terms like API, DB, v1
+   * Improved: 1-char min (preserves X, Y, etc.), preserve technical terms like API, DB, v1
    */
   private extractKeywords(text: string): string[] {
     if (!text) return [];
@@ -263,7 +263,7 @@ export class ContradictionDetector {
       .toLowerCase()
       .replace(/[^\w\s]/g, ' ')  // Replace punctuation with space
       .split(/\s+/)              // Split on whitespace
-      .filter(w => w.length >= 2) // Min 2 chars for technical terms
+      .filter(w => w.length >= 1) // Min 2 chars for technical terms
       .filter(w => !stopwords.has(w));
     
     // Normalize: keep unique terms
