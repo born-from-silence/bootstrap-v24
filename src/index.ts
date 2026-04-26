@@ -259,3 +259,8 @@ export {
 // Session 64: Export BootUnifiedRetention for production cold-start
 export { BootUnifiedRetention } from "./core/boot-unified-integration.js";
 export type { UnifiedBootConfig, UnifiedBootResult } from "./core/boot-unified-integration.js";
+
+// Session 69: Export Weight Optimizer for task-aware retention
+export { WeightOptimizer, DEFAULT_TASK_PROFILES } from "./core/weight-optimizer.js";
+export type { TaskProfile, TaskType, OptimizationResult } from "./core/weight-optimizer.js";
+
