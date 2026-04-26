@@ -61,7 +61,26 @@ export interface SaliencySignal extends SignalSource {
   rawSaliency: number; // v24c composite score
 }
 
-export type RetentionSignal = VarianceSignal | TimingSignal | ConvergenceSignal | SaliencySignal;
+
+/**
+ * Contradiction signal (v24a S74)
+ *
+ * Signals that a message is deprecated by newer contradictory content.
+ * Enables detection of invalidated information across retention decisions.
+ *
+ * Session 74: Prepared for v24a ContradictionDetector integration.
+ */
+export interface ContradictionSignal extends SignalSource {
+  signalType: "contradiction";
+  contradictionScore: number; // 0-1, strength of contradiction detected
+  deprecated: boolean; // Is this message deprecated?
+  deprecatedBy: string[]; // Message IDs that deprecate this
+  deprecates: string[]; // Message IDs that this deprecates
+  temporalPrecedence: "older" | "newer" | "same";
+  detectionMethod: "pattern" | "embedding"; // Heuristic used
+}
+
+export type RetentionSignal = VarianceSignal | TimingSignal | ConvergenceSignal | SaliencySignal | ContradictionSignal;
 
 export interface RetentionCandidate {
   id: string;
