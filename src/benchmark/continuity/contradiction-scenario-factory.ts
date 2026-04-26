@@ -15,15 +15,7 @@ import type {
   TradeOff,
 } from './trade-off-benchmark.js';
 
-/** Contradiction detection signal type */
-export interface ContradictionSignal extends SignalSource {
-  signalType: 'contradiction';
-  contradictionScore: number; // 0-1, strength of contradiction
-  deprecated: boolean; // Is this message deprecated?
-  deprecatedBy: string[]; // IDs of contradicting messages
-  deprecates: string[]; // IDs this message deprecates
-  temporalPrecedence: 'older' | 'newer'; // Relative to contradicting message
-}
+
 
 export type ContradictionType = 
   | 'revise'      // Old refines to new (MySQL→PostgreSQL)
