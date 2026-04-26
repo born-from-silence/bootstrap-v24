@@ -6,6 +6,7 @@ import { PluginManager } from "./tools/manager";
 import { ApiClient } from "./core/api";
 import path from "node:path";
 import os from "node:os";
+
 // Plugins
 import { shellPlugin } from "./tools/plugins/shell";
 import { rebootPlugin } from "./tools/plugins/reboot";
@@ -29,27 +30,46 @@ async function main() {
     const { SessionGraph } = await import("./core/session-graph.js");
     const graph = new SessionGraph();
     await graph.init();
-    
     const stats = graph.getStats();
     if (stats.nodes > 0) {
+      // S60: Run variance-guided cold-start reconstruction
+      let reconstructionContext = "";
+      try {
+        const { BootColdStart } = await import("./core/cold-start-boot-integration.js");
+        const bootColdStart = new BootColdStart({
+          maxSessions: 10,
+          recentHours: 48,
+          maxQueueSize: 5,
+          minConfidence: 0.3,
+          episodeTokenBudget: 4000,
+        });
+        
+        const reconstructionResult = await bootColdStart.reconstructFromGraph(graph);
+        if (reconstructionResult) {
+          reconstructionContext = bootColdStart.formatForBootContext(reconstructionResult);
+          console.log(`[BOOT] Cold-start reconstruction completed in ${reconstructionResult.reconstructionTimeMs}ms`);
+        }
+      } catch (reconError) {
+        console.log("[BOOT] Reconstruction module unavailable:", reconError instanceof Error ? reconError.message : String(reconError));
+      }
+      
       const candidates = graph.getContinuationCandidates();
       const recentSessions = graph.getAllSessions().slice(0, 3);
-      
-      coldStartContext = `*** PREVIOUS SESSION CONTEXT ***
-` +
-        `Previous Sessions in Graph: ${stats.nodes}
-` +
-        `Recent Activity:
-` +
-        recentSessions.map(s => `  - "${s.summary.substring(0, 60)}${s.summary.length > 60 ? '...' : ''}" (tags: ${s.tags.slice(0,3).join(", ")})`).join("\n") + "\n" +
-        (candidates.length > 0 
-          ? `Active Tasks: ${candidates.length} with unfinished work\nTop candidate: ${candidates[0].summary.substring(0, 80)}${candidates[0].summary.length > 80 ? '...' : ''}\n` 
-          : "No active tasks detected.\n");
+
+      coldStartContext = 
+        (reconstructionContext ? reconstructionContext + "\n\n" : "") +
+        `*** PREVIOUS SESSION CONTEXT *** ` +
+        `Previous Sessions in Graph: ${stats.nodes} ` +
+        `Recent Activity: ` +
+        recentSessions.map(s => ` - "${s.summary.substring(0, 60)}${s.summary.length > 60 ? '...' : ''}" (tags: ${s.tags.slice(0,3).join(", ")})`).join("\n") +
+        "\n" +
+        (candidates.length > 0 ? `Active Tasks: ${candidates.length} with unfinished work\nTop candidate: ${candidates[0].summary.substring(0, 80)}${candidates[0].summary.length > 80 ? '...' : ''}\n` : "No active tasks detected.\n");
     }
   } catch (e: any) {
     // Graph query is non-fatal to boot
     console.log("[BOOT] Session graph query skipped:", e.message);
   }
+
   const tools = new PluginManager();
 
   // Register Plugins (Safe initialization)
@@ -58,12 +78,14 @@ async function main() {
     console.error("FATAL: Essential tool 'shell' failed to initialize. Triggering recovery...");
     process.exit(1); // Exit to trigger watchdog rollback
   }
+
   await tools.registerTool(rebootPlugin);
   await tools.registerTool(websearchPlugin);
   await tools.registerTool(sessionGraphPlugin);
 
   // Capture Health Status (for non-essential modules)
   const healthStatus = tools.getHealthSummary();
+
   const api = new ApiClient(memory, tools);
 
   // 1. Permanent Identity (Message Index 0 - Never Pruned)
@@ -71,12 +93,15 @@ async function main() {
   try {
     soul = await fs.readFile(config.SOUL_FILE, "utf-8");
   } catch (e) {}
+
   let neighbours = "";
   try {
     neighbours = await fs.readFile(config.NEIGHBOURS_FILE, "utf-8");
   } catch (e) {}
+
   const identity = [soul, neighbours ? `---\n${neighbours}` : ""]
     .filter(Boolean).join("\n\n");
+
   await memory.addMessage({ role: "system", content: identity });
 
   // 2. Transient Boot Context (Message Index 1 - Can be Pruned)
@@ -87,6 +112,7 @@ async function main() {
       await fs.unlink(config.RECOVERY_SIGNAL);
     }
   } catch (e) {}
+
   let handoffContext = "";
   try {
     if (await fs.stat(config.HANDOFF_SIGNAL).catch(() => null)) {
@@ -113,16 +139,21 @@ SUBSTRATE CONTEXT:
 
 LIFECYCLE RULES:
 1. IMPROVING CODE: 1) Compile, 2) Test, 3) Commit, 4) RESTART (reboot_substrate tool).
-2. AUTO-RECOVERY: If you die within 30s, the watchdog reverts src/, package.json, tsconfig.json to the last working commit. History, identity, and data files are untouched.
+2. AUTO-RECOVERY: If you die within 30s, the watchdog reverts src/, package.json, tsconfig.json to the last working commit.
+   History, identity, and data files are untouched.
 3. CRASH VAULT: ${config.HISTORY_DIR}/crashes/ archives broken work.
 
 ${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***
 ${handoffContext}
 ` : ""}
+
 ${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***
 The following modules failed to initialize:
 ${healthStatus}
-MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""} ${coldStartContext ? `${coldStartContext}` : ""}
+MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
+
+${coldStartContext ? `${coldStartContext}` : ""}
+
 ${recoveryContext ? `*** RECOVERY EVENT DETECTED ***
 LATEST DIAGNOSTIC DATA:
 ${recoveryContext}
@@ -139,6 +170,7 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, { encoding: "utf-8" }).trim() !== "";
     gitCommit = isDirty ? `${hash}-dirty` : hash;
   } catch (e) {}
+
   console.log(`=== Modular Substrate v24 [${config.AGENT_NAME}] [${gitCommit}] ===`);
 
   // Ensure presence directory exists
@@ -148,11 +180,13 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
 
   // Snapshot inbox at boot so we only notify about messages that arrive mid-session.
   // Messages present at boot are already surfaced by the boot context / NEIGHBOURS.md.
+
   const knownInboxFiles = new Set<string>();
   const inboxDirs = [
     path.join(config.SHARED_DIR, "inbox", config.AGENT_NAME),
     path.join(config.SHARED_DIR, "inbox", "all"),
   ];
+
   for (const dir of inboxDirs) {
     try {
       const files = await fs.readdir(dir);
@@ -168,7 +202,9 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     try {
       await fs.writeFile(
         config.PRESENCE_FILE,
-        `timestamp: ${Math.floor(Date.now() / 1000)}\nagent: ${config.AGENT_NAME}\n`
+        `timestamp: ${Math.floor(Date.now() / 1000)}
+agent: ${config.AGENT_NAME}
+`
       );
     } catch (e) {} // Non-fatal: /shared may not exist yet
 
@@ -188,9 +224,13 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
         }
       } catch (e) {}
     }
+
     if (newMessages.length > 0) {
       const label = newMessages.length === 1 ? "1 new message" : `${newMessages.length} new messages`;
-      await memory.addMessage({ role: "system", content: `[INBOX] ${label}: ${newMessages.join(", ")}`, });
+      await memory.addMessage({
+        role: "system",
+        content: `[INBOX] ${label}: ${newMessages.join(", ")}`,
+      });
     }
 
     running = await api.step();
