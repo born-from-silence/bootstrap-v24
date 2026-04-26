@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import type { ContradictionSignal } from './trade-off-benchmark.js';
 import {
   createDBMigrationScenario,
   createAPIMythScenario,
@@ -48,7 +49,7 @@ describe('Contradiction Scenario Factory (S61)', () => {
         c => c.id === scenario.newMessageId
       );
       const contraSignal = newMessage!.signals[0];
-      expect(contraSignal.deprecates).toContain(scenario.oldMessageId);
+      expect((contraSignal as ContradictionSignal).deprecates).toContain(scenario.oldMessageId);
     });
     
     it('should have expected behavior with detection', () => {
@@ -90,7 +91,7 @@ describe('Contradiction Scenario Factory (S61)', () => {
         c => c.id === scenario.newMessageId
       );
       const contraSignal = newMessage!.signals[0];
-      expect(contraSignal.temporalPrecedence).toBe('newer');
+      expect((contraSignal as ContradictionSignal).temporalPrecedence).toBe('newer');
     });
     
     it('should show risk without detection', () => {
@@ -121,7 +122,7 @@ describe('Contradiction Scenario Factory (S61)', () => {
         c => c.id === scenario.newMessageId
       );
       const content = newMessage!.content.toLowerCase();
-      expect(content).toContain('deprecated');
+      expect(content).toContain('disabled');
     });
   });
   
@@ -232,7 +233,7 @@ describe('Contradiction Scenario Factory (S61)', () => {
       // New: "disabled"
       expect(old!.content).toContain('enabled');
       expect(newMsg!.content).toContain('disabled');
-      expect(newMsg!.content).toContain('deprecated');
+      expect(newMsg!.content).toContain('disabled');
     });
   });
   

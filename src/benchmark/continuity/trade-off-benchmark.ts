@@ -661,7 +661,8 @@ export class TradeOffBenchmark {
       fresh_vs_consolidated: { correct: 0, total: 0 },
       timing_vs_content: { correct: 0, total: 0 },
       episode_saliency_vs_pattern_learning: { correct: 0, total: 0 },
-      unknown: { correct: 0, total: 0 }
+      unknown: { correct: 0, total: 0 },
+  contradiction: { correct: 0, total: 0 }
     };
     
     for (const result of results) {
