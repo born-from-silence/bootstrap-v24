@@ -28,17 +28,7 @@ export {
   LearnedCoverageTracker, 
   DEFAULT_LEARNING_CONFIG,
   runLearnedCoverageBenchmark,
-  type CoverageFeedback,
+  type CoverageFeedback, 
   type LearningConfig,
   type LearnedCoverageScore,
 } from './learned-coverage.js';
-
-// End-to-End Reality Check Benchmark
-export { 
-  RealityCheckBenchmark,
-  DEBUGGING_SCENARIO as RC_DEBUGGING_SCENARIO,
-  DESIGN_SCENARIO as RC_DESIGN_SCENARIO,
-  type TaskScenario,
-  type StrategyResult,
-  type BenchmarkReport
-} from './end-to-end/reality-check-benchmark.js';
