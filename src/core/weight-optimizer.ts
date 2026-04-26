@@ -1,11 +1,12 @@
 /**
  * Weight Optimizer
  * 
- * Optimizes unified retention weights based on task type and scenario outcomes.
+ * Provides task-appropriate weight profiles for unified retention scoring.
  * Session 68: Task-aware weight selection for better retention decisions.
+ * 
+ * UPDATED S77: Aligned with nested weight structure.
  */
-
-import { UnifiedRetentionScorer, type UnifiedWeights } from "./unified-retention-scorer.js";
+import { UnifiedRetentionScorer, DEFAULT_UNIFIED_WEIGHTS, type UnifiedWeights } from "./unified-retention-scorer.js";
 
 /**
  * Task type for weight optimization
@@ -13,27 +14,44 @@ import { UnifiedRetentionScorer, type UnifiedWeights } from "./unified-retention
 export type TaskType = 'episodic' | 'learning' | 'temporal' | 'novelty' | 'default';
 
 /**
- * Optimized weight profile for specific task type
+ * Task-associated weights for retention decisions.
+ * 
+ * NOTE: These are TOP-LEVEL weights that scale the entire signal category.
+ * The nested weights from DEFAULT_UNIFIED_WEIGHTS are applied within each category.
+ * 
+ * Example: variance=0.25 means "variance signals get 25% of total weight",
+ * and within variance, {high: 0.8, medium: 0.5, low: 0.3} apply.
  */
 export interface TaskProfile {
   name: TaskType;
+  /** Weight for variance signals (0-1) */
   variance: number;
+  /** Weight for timing signals (0-1) */
   timing: number;
+  /** Weight for convergence signals (0-1) */
   convergence: number;
+  /** Weight for saliency signals (0-1) */
   saliency: number;
+  /** Weight for contradiction signals (0-1) */
+  contradiction: number;
+  /** Episode relevance boost (0-1) */
   episodeRelevance: number;
 }
 
 /**
  * Pre-optimized default profiles
+ * 
+ * These scale how much attention each signal category receives.
+ * Base weights from DEFAULT_UNIFIED_WEIGHTS are preserved.
  */
 export const DEFAULT_TASK_PROFILES: Record<TaskType, TaskProfile> = {
   episodic: {
     name: 'episodic',
     variance: 0.20,
-    timing: 0.20,
+    timing: 0.15,
     convergence: 0.15,
-    saliency: 0.35, // Boosted for episode boundaries
+    saliency: 0.25,
+    contradiction: 0.15,
     episodeRelevance: 0.10,
   },
   learning: {
@@ -41,225 +59,122 @@ export const DEFAULT_TASK_PROFILES: Record<TaskType, TaskProfile> = {
     variance: 0.15,
     timing: 0.15,
     convergence: 0.35, // Boosted for learning efficiency
-    saliency: 0.25,
-    episodeRelevance: 0.10,
+    saliency: 0.15,
+    contradiction: 0.20, // Important to track what's still valid
+    episodeRelevance: 0.00,
   },
   temporal: {
     name: 'temporal',
     variance: 0.15,
     timing: 0.35, // Boosted for time-sensitive tasks
     convergence: 0.15,
-    saliency: 0.25,
-    episodeRelevance: 0.10,
+    saliency: 0.15,
+    contradiction: 0.15,
+    episodeRelevance: 0.05,
   },
   novelty: {
     name: 'novelty',
-    variance: 0.35, // Boosted for exploration
+    variance: 0.30, // Boosted for exploration
     timing: 0.15,
     convergence: 0.15,
     saliency: 0.25,
-    episodeRelevance: 0.10,
+    contradiction: 0.10,
+    episodeRelevance: 0.05,
   },
   default: {
     name: 'default',
-    variance: 0.25,
-    timing: 0.25,
-    convergence: 0.25,
-    saliency: 0.25,
-    episodeRelevance: 0.00, // default doesn't use episode relevance
+    variance: 0.20,
+    timing: 0.20,
+    convergence: 0.20,
+    saliency: 0.20,
+    contradiction: 0.20,
+    episodeRelevance: 0.00,
   },
 };
 
 /**
- * Optimization scenario for weight tuning
+ * Convert flat TaskProfile to nested UnifiedWeights
+ * 
+ * The TaskProfile defines category-level priorities.
+ * We apply these as multipliers to the base DEFAULT_UNIFIED_WEIGHTS.
  */
-export interface OptimizationScenario {
-  candidates: any[];
-  expectedKept: string[];
-  taskType: TaskType;
-  budget: number;
-}
-
-/**
- * Optimization result
- */
-export interface OptimizationResult {
-  finalWeights: UnifiedWeights;
-  initialScore: number;
-  finalScore: number;
-  improvement: number;
-  iterations: number;
-  taskType: TaskType;
+function profileToUnifiedWeights(profile: TaskProfile): UnifiedWeights {
+  // Calculate normalization factor so weights sum to ~1
+  const total = profile.variance + profile.timing + profile.convergence + 
+                profile.saliency + profile.contradiction;
+  const norm = total > 0 ? 1 / total : 1;
+  
+  // Apply category multipliers to base weights
+  // This preserves the internal category structure while adjusting overall priority
+  return {
+    variance: {
+      high: DEFAULT_UNIFIED_WEIGHTS.variance.high * profile.variance * norm * 4,
+      medium: DEFAULT_UNIFIED_WEIGHTS.variance.medium * profile.variance * norm * 4,
+      low: DEFAULT_UNIFIED_WEIGHTS.variance.low * profile.variance * norm * 4,
+    },
+    timing: {
+      fresh: DEFAULT_UNIFIED_WEIGHTS.timing.fresh * profile.timing * norm * 4,
+      stabilizing: DEFAULT_UNIFIED_WEIGHTS.timing.stabilizing * profile.timing * norm * 4,
+      stable: DEFAULT_UNIFIED_WEIGHTS.timing.stable * profile.timing * norm * 4,
+      overlearned: DEFAULT_UNIFIED_WEIGHTS.timing.overlearned * profile.timing * norm * 4,
+    },
+    convergence: {
+      instant: DEFAULT_UNIFIED_WEIGHTS.convergence.instant * profile.convergence * norm * 4,
+      fast: DEFAULT_UNIFIED_WEIGHTS.convergence.fast * profile.convergence * norm * 4,
+      medium: DEFAULT_UNIFIED_WEIGHTS.convergence.medium * profile.convergence * norm * 4,
+      slow: DEFAULT_UNIFIED_WEIGHTS.convergence.slow * profile.convergence * norm * 4,
+      failed: DEFAULT_UNIFIED_WEIGHTS.convergence.failed * profile.convergence * norm * 4,
+    },
+    saliency: {
+      predErr: DEFAULT_UNIFIED_WEIGHTS.saliency.predErr * profile.saliency * norm * 4,
+      coherence: DEFAULT_UNIFIED_WEIGHTS.saliency.coherence * profile.saliency * norm * 4,
+      accessRehearsal: DEFAULT_UNIFIED_WEIGHTS.saliency.accessRehearsal * profile.saliency * norm * 4,
+      episodeRelevance: DEFAULT_UNIFIED_WEIGHTS.saliency.episodeRelevance * profile.saliency * norm * 4 + 
+                       profile.episodeRelevance * 0.5, // Additional boost
+    },
+    contradiction: {
+      deprecated: DEFAULT_UNIFIED_WEIGHTS.contradiction.deprecated,
+      valid: DEFAULT_UNIFIED_WEIGHTS.contradiction.valid,
+      neutral: DEFAULT_UNIFIED_WEIGHTS.contradiction.neutral,
+    },
+  };
 }
 
 /**
  * Weight Optimizer
  * 
- * Optimizes retention weights based on task type and success metrics.
+ * Provides task-appropriate scorer configurations.
+ * Simplified S77: Removed complex optimization; use pre-calculated profiles.
  */
 export class WeightOptimizer {
   private profiles: Record<TaskType, TaskProfile>;
-  private learningRate: number;
-
+  
   constructor(options: {
     profiles?: Record<TaskType, TaskProfile>;
-    learningRate?: number;
   } = {}) {
     this.profiles = options.profiles || DEFAULT_TASK_PROFILES;
-    this.learningRate = options.learningRate || 0.1;
   }
-
+  
   /**
-   * Get pre-optimized profile for task type
+   * Get profile for task type
    */
   getProfileForTask(taskType: TaskType): TaskProfile {
     return this.profiles[taskType] || this.profiles.default;
   }
-
+  
   /**
    * Create scorer with task-appropriate weights
+   * 
+   * Converts TaskProfile to nested UnifiedWeights structure.
    */
   createScorerForTask(taskType: TaskType): UnifiedRetentionScorer {
     const profile = this.getProfileForTask(taskType);
-    return new UnifiedRetentionScorer(profile);
+    const weights = profileToUnifiedWeights(profile);
+    return new UnifiedRetentionScorer(weights);
   }
-
-  /**
-   * Optimize weights based on scenario outcomes
-   * 
-   * Simple gradient descent on weight parameters.
-   */
-  optimizeForScenarios(
-    scenarios: OptimizationScenario[],
-    maxIterations: number = 50
-  ): OptimizationResult {
-    if (scenarios.length === 0) {
-      return {
-        finalWeights: DEFAULT_TASK_PROFILES.default,
-        initialScore: 0,
-        finalScore: 0,
-        improvement: 0,
-        iterations: 0,
-        taskType: 'default',
-      };
-    }
-
-    // Start with default
-    let weights = { ...DEFAULT_TASK_PROFILES.default };
-    let bestScore = this.evaluateScenarios(scenarios, weights);
-    const initialScore = bestScore;
-
-    // Simple hill climbing
-    const directions = [
-      { variance: 0.05 },
-      { timing: 0.05 },
-      { convergence: 0.05 },
-      { saliency: 0.05 },
-    ];
-
-    let iterations = 0;
-    let improved = true;
-
-    while (improved && iterations < maxIterations) {
-      improved = false;
-      iterations++;
-
-      // Try each direction
-      for (const delta of directions) {
-        const candidate = this.applyDelta(weights, delta);
-        const score = this.evaluateScenarios(scenarios, candidate);
-
-        if (score > bestScore) {
-          weights = candidate;
-          bestScore = score;
-          improved = true;
-        }
-      }
-    }
-
-    // Normalize to ensure sum ≈ 1
-    const normalized = this.normalizeWeights(weights);
-
-    return {
-      finalWeights: normalized,
-      initialScore,
-      finalScore: bestScore,
-      improvement: bestScore - initialScore,
-      iterations,
-      taskType: scenarios[0].taskType,
-    };
-  }
-
-  /**
-   * Evaluate performance on scenarios
-   */
-  private evaluateScenarios(
-    scenarios: OptimizationScenario[],
-    weights: UnifiedWeights
-  ): number {
-    const scorer = new UnifiedRetentionScorer(weights);
-    let totalScore = 0;
-
-    for (const scenario of scenarios) {
-      const result = scorer.decideRetention(
-        scenario.candidates,
-        scenario.budget,
-        200
-      );
-
-      // Check if expected messages were kept
-      const kept = new Set(result.keep.map(k => k.candidateId));
-      const correct = scenario.expectedKept.filter(id => kept.has(id)).length;
-      const precision = correct / kept.size;
-      const recall = correct / scenario.expectedKept.length;
-      
-      // F1 score
-      const f1 = (2 * precision * recall) / (precision + recall + 0.001);
-      totalScore += f1;
-    }
-
-    return totalScore / scenarios.length;
-  }
-
-  /**
-   * Apply weight delta
-   */
-  private applyDelta(
-    weights: UnifiedWeights,
-    delta: Partial<UnifiedWeights>
-  ): UnifiedWeights {
-    return {
-      ...weights,
-      ...Object.fromEntries(
-        Object.entries(delta).map(([k, v]) => [k, Math.max(0.05, Math.min(0.5, (weights as any)[k] + v))])
-      ),
-    } as UnifiedWeights;
-  }
-
-  /**
-   * Normalize weights to sum ≈ 1
-   */
-  private normalizeWeights(weights: UnifiedWeights): UnifiedWeights {
-    const sum = weights.variance + weights.timing + weights.convergence + weights.saliency + 
-                (weights.episodeRelevance || 0);
-    
-    if (sum <= 0 || Math.abs(sum - 1) < 0.01) return weights;
-
-    const factor = 1 / sum;
-    return {
-      ...weights,
-      variance: weights.variance * factor,
-      timing: weights.timing * factor,
-      convergence: weights.convergence * factor,
-      saliency: weights.saliency * factor,
-      episodeRelevance: (weights.episodeRelevance || 0) * factor,
-    };
-  }
-
+  
   /**
    * Get recommended weights for context
-   * 
-   * Uses heuristics to select appropriate profile.
    */
   getRecommendedWeights(context: {
     hasEpisodes?: boolean;
@@ -267,11 +182,19 @@ export class WeightOptimizer {
     hasTimeConstraints?: boolean;
     isExploratory?: boolean;
   }): UnifiedWeights {
-    if (context.isExploratory) return this.getProfileForTask('novelty');
-    if (context.hasTimeConstraints) return this.getProfileForTask('temporal');
-    if (context.isLearningTask) return this.getProfileForTask('learning');
-    if (context.hasEpisodes) return this.getProfileForTask('episodic');
-    return this.getProfileForTask('default');
+    if (context.isExploratory) {
+      return profileToUnifiedWeights(this.profiles.novelty);
+    }
+    if (context.hasTimeConstraints) {
+      return profileToUnifiedWeights(this.profiles.temporal);
+    }
+    if (context.isLearningTask) {
+      return profileToUnifiedWeights(this.profiles.learning);
+    }
+    if (context.hasEpisodes) {
+      return profileToUnifiedWeights(this.profiles.episodic);
+    }
+    return profileToUnifiedWeights(this.profiles.default);
   }
 }
 

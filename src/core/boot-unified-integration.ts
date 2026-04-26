@@ -54,6 +54,9 @@ const DEFAULT_UNIFIED_BOOT_CONFIG: UnifiedBootConfig = {
 export interface UnifiedBootResult {
   /** Reconstructed using unified scorer? */
   usedUnifiedScorer: boolean;
+  
+  /** Reconstruction time in milliseconds */
+  reconstructionTimeMs: number;
   /** Top priorities with trade-offs logged */
   unifiedPriorities: {
     candidateId: string;
@@ -137,6 +140,7 @@ export class BootUnifiedRetention {
       // Fall back to variance-only (backward compatible)
       return {
         usedUnifiedScorer: false,
+        reconstructionTimeMs: baseResult.reconstructionTimeMs,
         unifiedPriorities: baseResult.topPriorities.map(p => ({
           candidateId: p.id,
           priority: p.priorityScore,
@@ -171,6 +175,7 @@ export class BootUnifiedRetention {
 
     return {
       usedUnifiedScorer: true,
+      reconstructionTimeMs: baseResult.reconstructionTimeMs,
       unifiedPriorities: ranked.slice(0, this.config.maxQueueSize).map(r => ({
         candidateId: r.candidateId,
         priority: r.priority,

@@ -10,7 +10,7 @@
  * @session S75
  */
 
-import { ContradictionDetector, type Message } from './contradiction-detector.js';
+import { ContradictionDetector, type Message } from './contradiction-detector-v24a.js';
 
 /**
  * Contradiction Signal for UnifiedRetentionScorer

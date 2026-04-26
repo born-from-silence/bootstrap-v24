@@ -31,7 +31,7 @@ describe("Memory Unified Integration S71", () => {
         },
         ...Array.from({ length: 10 }).map((_, i) => ({
           id: `routine-${i}`,
-          role: "user",
+          role: "user" as const,
           content: `Update ${i}`,
           timestamp: Date.now() - (10 - i) * 60000, // Recent
           metadata: { saliencyScore: 0.2 },
@@ -63,7 +63,7 @@ describe("Memory Unified Integration S71", () => {
         },
         {
           id: "b",
-          role: "user",
+          role: "user" as const,
           content: "Low saliency new",
           timestamp: Date.now(),
           metadata: { saliencyScore: 0.3 },
@@ -81,7 +81,7 @@ describe("Memory Unified Integration S71", () => {
   describe("Budget management", () => {
     test("should keep all if under budget", () => {
       const messages: RawMessage[] = [
-        { id: "1", role: "user", content: "Short", timestamp: Date.now() },
+        { id: "1", role: "user" as const, content: "Short", timestamp: Date.now() },
         { id: "2", role: "assistant", content: "Brief", timestamp: Date.now() },
       ];
 

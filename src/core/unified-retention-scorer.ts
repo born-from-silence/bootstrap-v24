@@ -135,7 +135,15 @@ export const DEFAULT_UNIFIED_WEIGHTS = {
     accessRehearsal: 0.20,
     episodeRelevance: 0.20,
   },
+  contradiction: {
+    deprecated: 0.1,
+    valid: 0.9,
+    neutral: 0.5,
+  },
 };
+
+// Type alias for the weights structure
+export type UnifiedWeights = typeof DEFAULT_UNIFIED_WEIGHTS;
 
 /**
  * Unified Retention Scorer

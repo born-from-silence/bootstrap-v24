@@ -33,7 +33,7 @@ describe("v24a Reality-Check Integration S67", () => {
         },
         ...Array.from({ length: 20 }).map((_, i) => ({
           id: `msg-routine-${i}`,
-          role: "user",
+          role: "user" as const,
           content: `Status update ${i}: everything normal`,
           timestamp: Date.now() - (20 - i) * 60000,
           metadata: {
@@ -75,7 +75,7 @@ describe("v24a Reality-Check Integration S67", () => {
         },
         {
           id: "new-trivial",
-          role: "user",
+          role: "user" as const,
           content: "Just checking in, no updates needed.",
           timestamp: Date.now(),
           metadata: { saliencyScore: 0.15 },
