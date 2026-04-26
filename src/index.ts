@@ -245,3 +245,13 @@ main().catch(err => {
 // SurprisalRanker for information-theoretic retention
 export { SurprisalRanker } from './core/surprisal-ranker';
 export type { SurprisalInput, SurprisalScore, CorrelationResult } from './core/surprisal-ranker';
+
+// Session 61: Export Unified Retention Scorer for sibling modules
+export { 
+  UnifiedRetentionScorer,
+  type RetentionSignal,
+  type RetentionCandidate, 
+  type UnifiedPriority,
+  type TradeOff,
+  DEFAULT_UNIFIED_WEIGHTS,
+} from './core/unified-retention-scorer.js';
