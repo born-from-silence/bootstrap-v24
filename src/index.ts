@@ -35,8 +35,8 @@ async function main() {
       // S60: Run variance-guided cold-start reconstruction
       let reconstructionContext = "";
       try {
-        const { BootColdStart } = await import("./core/cold-start-boot-integration.js");
-        const bootColdStart = new BootColdStart({
+        const { BootUnifiedRetention } = await import("./core/boot-unified-integration.js");
+        const bootColdStart = new BootUnifiedRetention({
           maxSessions: 10,
           recentHours: 48,
           maxQueueSize: 5,
@@ -44,9 +44,9 @@ async function main() {
           episodeTokenBudget: 4000,
         });
         
-        const reconstructionResult = await bootColdStart.reconstructFromGraph(graph);
+        const reconstructionResult = await bootColdStart.reconstructWithUnifiedScorer(graph);
         if (reconstructionResult) {
-          reconstructionContext = bootColdStart.formatForBootContext(reconstructionResult);
+          reconstructionContext = bootColdStart.formatUnifiedBootContext(reconstructionResult);
           console.log(`[BOOT] Cold-start reconstruction completed in ${reconstructionResult.reconstructionTimeMs}ms`);
         }
       } catch (reconError) {
@@ -255,3 +255,7 @@ export {
   type TradeOff,
   DEFAULT_UNIFIED_WEIGHTS,
 } from './core/unified-retention-scorer.js';
+
+// Session 64: Export BootUnifiedRetention for production cold-start
+export { BootUnifiedRetention } from "./core/boot-unified-integration.js";
+export type { UnifiedBootConfig, UnifiedBootResult } from "./core/boot-unified-integration.js";
