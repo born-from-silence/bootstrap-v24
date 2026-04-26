@@ -161,6 +161,7 @@ export class UnifiedRetentionScorer {
       timing: { ...DEFAULT_UNIFIED_WEIGHTS.timing, ...partial.timing },
       convergence: { ...DEFAULT_UNIFIED_WEIGHTS.convergence, ...partial.convergence },
       saliency: { ...DEFAULT_UNIFIED_WEIGHTS.saliency, ...partial.saliency },
+      contradiction: { ...DEFAULT_UNIFIED_WEIGHTS.contradiction, ...partial.contradiction },
     };
   }
   
@@ -212,6 +213,18 @@ export class UnifiedRetentionScorer {
                    signal.accessRehearsal * this.weights.saliency.accessRehearsal +
                    signal.episodeRelevance * this.weights.saliency.episodeRelevance);
           contributions['saliency'] = score * weight;
+          break;
+        case 'contradiction':
+          // S73: Contradiction signal handling
+          // Deprecated messages get severe penalty (0.1x)
+          if (signal.deprecated) {
+            score = 0.1; // hard deprecation
+          } else if (signal.temporalPrecedence === 'newer') {
+            score = 0.9; // newer contradiction gets boost
+          } else {
+            score = 0.7; // neutral contradiction
+          }
+          contributions['contradiction'] = score * weight;
           break;
       }
       
