@@ -16,7 +16,7 @@
 import type { Message } from "./memory";
 
 // Session phases from v24a/v24d work
-export type SessionPhase = "cold_start" | "planning" | "execution";
+export type SessionPhase = "cold_start" | "planning" | "execution" | "review";
 
 // Dimensions of survival - what makes a message worth keeping
 export interface SurvivalDimensions {
@@ -43,6 +43,10 @@ export const PHASE_PATTERNS: Record<SessionPhase, {
   execution: {
     boost: 1.0,
     keywords: ["implement", "build", "change", "modify", "test", "run"]
+  },
+  review: {
+    boost: 1.1,
+    keywords: ["summary", "result", "conclusion", "finding", "outcome", "done"]
   }
 };
 
