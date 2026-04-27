@@ -266,3 +266,18 @@ export type { TaskProfile, TaskType } from "./core/weight-optimizer.js";
 
 // S81: Export MemoryManagerWithForgetting for live integration
 export { MemoryManagerWithForgetting } from "./core/memory-with-forgetting.js";
+
+// S82: Export Retention Quality Benchmark for strategic comparison
+export { 
+  RetentionQualityBenchmark,
+  RecencyOnlyStrategy,
+  RandomStrategy,
+  OracleStrategy,
+  SmallestFirstStrategy,
+} from "./benchmark/retention-quality-benchmark.js";
+export type { 
+  SyntheticMessage,
+  RetentionStrategy,
+  RetentionBenchmarkResult,
+  BenchmarkScenario,
+} from "./benchmark/retention-quality-benchmark.js";
