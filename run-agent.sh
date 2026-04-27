@@ -12,7 +12,7 @@ export NODE_EXTRA_CA_CERTS="/usr/local/share/ca-certificates/mitmproxy/mitmproxy
 export AGENT_NAME=$(whoami)
 export SUBSTRATE_ROOT="$DATA_DIR"
 export BOOTSTRAP_DIR
-export PATH="$BOOTSTRAP_DIR/node_modules/.bin:$PATH"
+export PATH="$BOOTSTRAP_DIR/bin:$BOOTSTRAP_DIR/node_modules/.bin:$PATH"
 
 CRASH_VAULT="$DATA_DIR/history/crashes"
 RECOVERY_HISTORY="$LOG_DIR/recovery_history.log"

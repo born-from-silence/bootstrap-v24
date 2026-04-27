@@ -1,0 +1,5 @@
+#!/bin/bash
+AGENT_NAME="\${AGENT_NAME:-unknown}"
+LOCK_FILE="/tmp/vitest_\${AGENT_NAME}.lock"
+REAL_VITEST="\$BOOTSTRAP_DIR/node_modules/.bin/vitest"
+exec timeout -k 10s 120s flock -n "\$LOCK_FILE" -c "\$REAL_VITEST \$*"
