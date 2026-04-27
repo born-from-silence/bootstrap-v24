@@ -8,7 +8,7 @@
  * NOT just weighted sum—CONFLICT-AWARE arbitration.
  */
 
-import { EpistemicMetadata } from "./epistemic-memory.js";
+import type { EpistemicMetadata } from "./epistemic-memory.js";
 
 // Signal types from various sources
 export interface MemorySignals {

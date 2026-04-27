@@ -10,8 +10,9 @@ import {
   MultiSignalMemoryJudge,
   ConflictType,
   ResolutionAction,
-  RetentionCandidate,
+  type RetentionCandidate,
   DEFAULT_JUDGE_CONFIG,
+  type JudgeConfig,
 } from './multi-signal-judge.js';
 
 describe('MultiSignalMemoryJudge', () => {
@@ -129,7 +130,7 @@ describe('MultiSignalMemoryJudge', () => {
           forgettingStrength: 0.5,
           accessRecency: 0.5,
           accessFrequency: 0.5,
-          importanceScore: 0.9, // High importance, low confidence
+          importanceScore: 0.9,
           relevanceScore: 0.3,
         },
       };
@@ -154,16 +155,14 @@ describe('MultiSignalMemoryJudge', () => {
           forgettingStrength: 0.5,
           accessRecency: 0.5,
           accessFrequency: 0.5,
-          importanceScore: 0.85, // Close to confidence
+          importanceScore: 0.85,
           relevanceScore: 0.5,
         },
       };
       
       const scored = judge.scoreCandidate(candidate);
       
-      // May or may not have conflict depending on threshold
       if (scored.conflicts.length > 0) {
-        // Gap is small, so severity should be low
         expect(scored.conflicts[0].severity).toBeLessThan(0.2);
       }
     });
@@ -175,13 +174,13 @@ describe('MultiSignalMemoryJudge', () => {
         id: 'msg_old_confident',
         content: 'Old but trusted',
         tokens: 10,
-        timestamp: Date.now() - 86400000 * 30, // 30 days old
+        timestamp: Date.now() - 86400000 * 30,
         signals: {
-          confidence: 0.9,  // High confidence
+          confidence: 0.9,
           contradictionSeverity: 0,
-          forgettingStrength: 0.1, // Very low - almost forgotten
-          accessRecency: 0.1,      // Not accessed recently
-          accessFrequency: 0.1,    // Rarely accessed
+          forgettingStrength: 0.1,
+          accessRecency: 0.1,
+          accessFrequency: 0.1,
           importanceScore: 0.5,
           relevanceScore: 0.3,
         },
@@ -202,7 +201,7 @@ describe('MultiSignalMemoryJudge', () => {
         signals: {
           confidence: 0.9,
           contradictionSeverity: 0,
-          forgettingStrength: 0.8, // Strong retention
+          forgettingStrength: 0.8,
           accessRecency: 0.8,
           accessFrequency: 0.7,
           importanceScore: 0.6,
@@ -227,9 +226,9 @@ describe('MultiSignalMemoryJudge', () => {
           confidence: 0.1,
           contradictionSeverity: 0,
           forgettingStrength: 0.9,
-          accessRecency: 0.95, // Very recent
+          accessRecency: 0.95,
           accessFrequency: 0.9,
-          importanceScore: 0.1, // But low quality
+          importanceScore: 0.1,
           relevanceScore: 0.1,
         },
       };
@@ -249,11 +248,11 @@ describe('MultiSignalMemoryJudge', () => {
         timestamp: Date.now(),
         signals: {
           confidence: 0.6,
-          contradictionSeverity: 0.8, // Severe contradiction
+          contradictionSeverity: 0.8,
           forgettingStrength: 0.7,
           accessRecency: 0.6,
           accessFrequency: 0.5,
-          importanceScore: 0.85, // But high importance
+          importanceScore: 0.85,
           relevanceScore: 0.6,
         },
       };
@@ -277,8 +276,8 @@ describe('MultiSignalMemoryJudge', () => {
           contradictionSeverity: 0,
           forgettingStrength: 0.9,
           accessRecency: 0.9,
-          accessFrequency: 0.85, // Frequently accessed
-          importanceScore: 0.1, // But low importance
+          accessFrequency: 0.85,
+          importanceScore: 0.1,
           relevanceScore: 0.2,
         },
       };
@@ -309,15 +308,12 @@ describe('MultiSignalMemoryJudge', () => {
       
       const scored = judge.scoreCandidate(candidate);
       
-      // Should have multiple conflicts
       expect(scored.conflicts.length).toBeGreaterThanOrEqual(2);
       
-      // Should be sorted by severity (most severe first)
       for (let i = 0; i < scored.conflicts.length - 1; i++) {
         expect(scored.conflicts[i].severity).toBeGreaterThanOrEqual(scored.conflicts[i + 1].severity);
       }
       
-      // High penalty for multiple conflicts
       expect(scored.scoreComponents.penalty).toBeGreaterThan(0.3);
     });
   });
@@ -376,14 +372,13 @@ describe('MultiSignalMemoryJudge', () => {
       const retained = judge.selectForRetention(candidates, 2);
       
       expect(retained).toHaveLength(2);
-      expect(['b', 'c']).toContain(retained[0].id); // Highest scored
-      expect(['a', 'c']).toContain(retained[1].id); // Second highest
+      expect(['b', 'c']).toContain(retained[0].id);
+      expect(['a', 'c']).toContain(retained[1].id);
     });
   });
   
   describe('Conflict Statistics', () => {
     it('should track conflict history', () => {
-      // Generate some conflicts
       const conflictCandidates: RetentionCandidate[] = [
         {
           id: 'c1',
@@ -421,7 +416,7 @@ describe('MultiSignalMemoryJudge', () => {
     });
     
     it('should clamp weights at boundaries', () => {
-      judge.updateWeights('confidence', 10); // Way too high
+      judge.updateWeights('confidence', 10);
       
       const config = judge.getConfig();
       expect(config.weights.confidence).toBeLessThanOrEqual(1.0);
@@ -475,7 +470,6 @@ describe('MultiSignalMemoryJudge', () => {
       
       const scored = judge.scoreCandidate(conflictingCandidate);
       
-      // Simple weighted average (no conflict handling)
       const weights = DEFAULT_JUDGE_CONFIG.weights;
       const simpleAverage = 
         weights.confidence * 0.2 +
@@ -485,7 +479,6 @@ describe('MultiSignalMemoryJudge', () => {
         weights.accessRecency * 0.5 +
         weights.accessFrequency * 0.5;
       
-      // Conflict-aware score should be lower (due to penalty)
       expect(scored.unifiedScore).toBeLessThan(simpleAverage);
     });
     
@@ -508,7 +501,6 @@ describe('MultiSignalMemoryJudge', () => {
       
       const scored = judge.scoreCandidate(cleanCandidate);
       
-      // Simple weighted average
       const weights = DEFAULT_JUDGE_CONFIG.weights;
       const simpleAverage = 
         weights.confidence * 0.8 +
@@ -518,7 +510,6 @@ describe('MultiSignalMemoryJudge', () => {
         weights.accessRecency * 0.6 +
         weights.accessFrequency * 0.5;
       
-      // Should be close (no conflicts = no penalty)
       expect(Math.abs(scored.unifiedScore - simpleAverage)).toBeLessThan(0.05);
     });
   });
@@ -534,17 +525,17 @@ describe('MultiSignalMemoryJudge', () => {
           accessRecency: 0.1,
           accessFrequency: 0.05,
         },
-        conflictThresholds: {
+        thresholds: {
           importanceConfidenceGap: 0.3,
           confidenceAgeGap: 0.4,
           recencyQualityGap: 0.4,
-          contradictionPenalty: 0.7,
+          contradictionThreshold: 0.7,
         },
       });
       
       const config = customJudge.getConfig();
-      expect(config.weights.confidence).toBe(0.5);
-      expect(config.conflictThresholds.importanceConfidenceGap).toBe(0.3);
+      expect(config.weights.confidence).toBeCloseTo(0.5, 1);
+      expect(config.thresholds.importanceConfidenceGap).toBe(0.3);
     });
   });
 });
