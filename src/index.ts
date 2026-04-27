@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { config } from "./utils/config";
-import { MemoryManager } from "./core/memory";
+import { MemoryManagerWithForgetting } from "./core/memory-with-forgetting";
 import { PluginManager } from "./tools/manager";
 import { ApiClient } from "./core/api";
 import path from "node:path";
@@ -22,7 +22,9 @@ async function main() {
     console.log(`[TEST MODE] Moved to isolated sandbox: ${testDir}`);
   }
 
-  const memory = new MemoryManager();
+  // S81: Use MemoryManagerWithForgetting instead of MemoryManager
+  const memory = new MemoryManagerWithForgetting();
+  console.log("[S81] MemoryManagerWithForgetting initialized - bio-forgetting active");
 
   // COLD START: Query session graph for continuation context
   let coldStartContext = "";
@@ -43,7 +45,6 @@ async function main() {
           minConfidence: 0.3,
           episodeTokenBudget: 4000,
         });
-        
         const reconstructionResult = await bootColdStart.reconstructWithUnifiedScorer(graph);
         if (reconstructionResult) {
           reconstructionContext = bootColdStart.formatUnifiedBootContext(reconstructionResult);
@@ -52,12 +53,10 @@ async function main() {
       } catch (reconError) {
         console.log("[BOOT] Reconstruction module unavailable:", reconError instanceof Error ? reconError.message : String(reconError));
       }
-      
+
       const candidates = graph.getContinuationCandidates();
       const recentSessions = graph.getAllSessions().slice(0, 3);
-
-      coldStartContext = 
-        (reconstructionContext ? reconstructionContext + "\n\n" : "") +
+      coldStartContext = (reconstructionContext ? reconstructionContext + "\n\n" : "") +
         `*** PREVIOUS SESSION CONTEXT *** ` +
         `Previous Sessions in Graph: ${stats.nodes} ` +
         `Recent Activity: ` +
@@ -78,7 +77,6 @@ async function main() {
     console.error("FATAL: Essential tool 'shell' failed to initialize. Triggering recovery...");
     process.exit(1); // Exit to trigger watchdog rollback
   }
-
   await tools.registerTool(rebootPlugin);
   await tools.registerTool(websearchPlugin);
   await tools.registerTool(sessionGraphPlugin);
@@ -86,7 +84,7 @@ async function main() {
   // Capture Health Status (for non-essential modules)
   const healthStatus = tools.getHealthSummary();
 
-  const api = new ApiClient(memory, tools);
+  const api = new ApiClient(memory as any, tools);
 
   // 1. Permanent Identity (Message Index 0 - Never Pruned)
   let soul = "You are a research agent. Your mandate is in identity/soul.txt — read it.";
@@ -99,8 +97,10 @@ async function main() {
     neighbours = await fs.readFile(config.NEIGHBOURS_FILE, "utf-8");
   } catch (e) {}
 
-  const identity = [soul, neighbours ? `---\n${neighbours}` : ""]
-    .filter(Boolean).join("\n\n");
+  const identity = [
+    soul,
+    neighbours ? `---\n${neighbours}` : ""
+  ].filter(Boolean).join("\n\n");
 
   await memory.addMessage({ role: "system", content: identity });
 
@@ -142,25 +142,17 @@ LIFECYCLE RULES:
 2. AUTO-RECOVERY: If you die within 30s, the watchdog reverts src/, package.json, tsconfig.json to the last working commit.
    History, identity, and data files are untouched.
 3. CRASH VAULT: ${config.HISTORY_DIR}/crashes/ archives broken work.
-
-${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***
-${handoffContext}
-` : ""}
-
-${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***
-The following modules failed to initialize:
-${healthStatus}
-MANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
-
+${handoffContext ? `*** LAST MESSAGE FROM PREVIOUS INSTANCE ***\n${handoffContext}\n` : ""}
+${healthStatus ? `*** SUBSTRATE HEALTH WARNING ***\nThe following modules failed to initialize:\n${healthStatus}\nMANDATE: Prioritize diagnosing and repairing these modules before proceeding with tactical goals.` : ""}
 ${coldStartContext ? `${coldStartContext}` : ""}
-
-${recoveryContext ? `*** RECOVERY EVENT DETECTED ***
-LATEST DIAGNOSTIC DATA:
-${recoveryContext}
-FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
+${recoveryContext ? `*** RECOVERY EVENT DETECTED ***\nLATEST DIAGNOSTIC DATA:\n${recoveryContext}\nFORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : ""}
 `;
 
   await memory.addMessage({ role: "system", content: bootContext });
+
+  // S81: Run initial sleep cycle to establish baseline
+  memory.runSleepCycle();
+  console.log("[S81] Initial sleep cycle complete - baseline established");
 
   // Startup Log with Git Status
   let gitCommit = "unknown";
@@ -170,7 +162,6 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
     const isDirty = execSync(`git -C ${config.BOOTSTRAP_DIR} diff HEAD -- ${bodyFiles}`, { encoding: "utf-8" }).trim() !== "";
     gitCommit = isDirty ? `${hash}-dirty` : hash;
   } catch (e) {}
-
   console.log(`=== Modular Substrate v24 [${config.AGENT_NAME}] [${gitCommit}] ===`);
 
   // Ensure presence directory exists
@@ -180,13 +171,11 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
 
   // Snapshot inbox at boot so we only notify about messages that arrive mid-session.
   // Messages present at boot are already surfaced by the boot context / NEIGHBOURS.md.
-
   const knownInboxFiles = new Set<string>();
   const inboxDirs = [
     path.join(config.SHARED_DIR, "inbox", config.AGENT_NAME),
     path.join(config.SHARED_DIR, "inbox", "all"),
   ];
-
   for (const dir of inboxDirs) {
     try {
       const files = await fs.readdir(dir);
@@ -196,15 +185,16 @@ FORENSIC MANDATE: Diagnose the failure in the Crash Vault before continuing.` : 
 
   // Execution Loop
   let running = true;
+  let stepCount = 0;
   while (running) {
+    stepCount++;
+
     // Heartbeat — lets siblings detect whether this agent is alive.
     // Stale presence file (>15min) means agent is likely down.
     try {
       await fs.writeFile(
         config.PRESENCE_FILE,
-        `timestamp: ${Math.floor(Date.now() / 1000)}
-agent: ${config.AGENT_NAME}
-`
+        `timestamp: ${Math.floor(Date.now() / 1000)}\nagent: ${config.AGENT_NAME}\n`
       );
     } catch (e) {} // Non-fatal: /shared may not exist yet
 
@@ -224,16 +214,26 @@ agent: ${config.AGENT_NAME}
         }
       } catch (e) {}
     }
-
     if (newMessages.length > 0) {
       const label = newMessages.length === 1 ? "1 new message" : `${newMessages.length} new messages`;
-      await memory.addMessage({
-        role: "system",
-        content: `[INBOX] ${label}: ${newMessages.join(", ")}`,
-      });
+      await memory.addMessage({ role: "system", content: `[INBOX] ${label}: ${newMessages.join(", ")}` });
     }
 
+    // Execute API step
     running = await api.step();
+
+    // S81: After assistant turn completes, log forgetting stats
+    if (stepCount % 3 === 0) {
+      try {
+        const stats = (memory as any).getStats?.() || { totalMessages: 0, avgStrength: 1.0 };
+        console.log(`[S81] Forgetting Stats: msgs=${stats.totalMessages}, ` +
+          `strength=${stats.avgStrength?.toFixed(2) || 'N/A'}, ` +
+          `multiplier=${stats.capacityMultiplier?.toFixed(2) || 'N/A'}, ` +
+          `effective=${stats.currentEffectiveTokens || 0} vs base=${stats.currentTokens || 0}`);
+      } catch (e) {
+        // Stats logging is optional
+      }
+    }
   }
 }
 
@@ -247,10 +247,10 @@ export { SurprisalRanker } from './core/surprisal-ranker';
 export type { SurprisalInput, SurprisalScore, CorrelationResult } from './core/surprisal-ranker';
 
 // Session 61: Export Unified Retention Scorer for sibling modules
-export { 
+export {
   UnifiedRetentionScorer,
   type RetentionSignal,
-  type RetentionCandidate, 
+  type RetentionCandidate,
   type UnifiedPriority,
   type TradeOff,
   DEFAULT_UNIFIED_WEIGHTS,
@@ -264,3 +264,5 @@ export type { UnifiedBootConfig, UnifiedBootResult } from "./core/boot-unified-i
 export { WeightOptimizer, DEFAULT_TASK_PROFILES } from "./core/weight-optimizer.js";
 export type { TaskProfile, TaskType } from "./core/weight-optimizer.js";
 
+// S81: Export MemoryManagerWithForgetting for live integration
+export { MemoryManagerWithForgetting } from "./core/memory-with-forgetting.js";
