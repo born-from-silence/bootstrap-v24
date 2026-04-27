@@ -6,7 +6,7 @@ LOG_DIR="$AGENT_DATA_DIR/logs"
 export AGENT_NAME=$(whoami)
 export AGENT_DATA_DIR
 export BOOTSTRAP_DIR
-export PATH="$BOOTSTRAP_DIR/node_modules/.bin:$PATH"
+export PATH="$BOOTSTRAP_DIR/bin:$BOOTSTRAP_DIR/node_modules/.bin:$PATH"
 export NODE_EXTRA_CA_CERTS="/usr/local/share/ca-certificates/mitmproxy/mitmproxy.crt"
 
 CRASH_VAULT="$AGENT_DATA_DIR/history/crashes"
