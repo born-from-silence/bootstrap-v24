@@ -8,8 +8,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   EpistemicMemoryLayer,
   MemorySource,
-  VerificationStatus,
-  type MemoryWithUncertainty
+  VerificationStatus
 } from './epistemic-memory';
 
 describe('EpistemicMemoryLayer', () => {
