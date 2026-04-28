@@ -1,9 +1,9 @@
 /**
  * Multi-Signal Memory Judge: Conflict-Aware Retention Scoring
- *
- * Problem: Existing retention systems optimize for ONE signal (recency, importance,
+ * 
+ * Problem: Existing retention systems optimize for ONE signal (recency, importance, 
  * or confidence). Real decisions involve CONFLICTS that simple averaging misses.
- *
+ * 
  * NEW: Detect signal conflicts, classify them, apply conflict-specific resolution.
  * NOT just weighted sum—CONFLICT-AWARE arbitration.
  */
@@ -13,26 +13,26 @@ import type { EpistemicMetadata } from "./epistemic-memory.js";
 // Signal types from various sources
 export interface MemorySignals {
   // Epistemic signal (v24b S83)
-  confidence: number;          // 0-1, from epistemic layer
+  confidence: number;           // 0-1, from epistemic layer
   contradictionSeverity: number; // 0-1, 0 = no contradiction, 1 = severe
-
+  
   // Biological signal (v24d)
-  forgettingStrength: number;  // 0-1, 1 = strong (keep), 0 = forgot
-  accessRecency: number;       // 0-1, 1 = recent, 0 = old
-  accessFrequency: number;     // 0-1, normalized access count
-
+  forgettingStrength: number; // 0-1, 1 = strong (keep), 0 = forgot
+  accessRecency: number;      // 0-1, 1 = recent, 0 = old
+  accessFrequency: number;    // 0-1, normalized access count
+  
   // Semantic/survival signal (v24a)
-  importanceScore: number;     // 0-1, semantic importance
-  relevanceScore: number;      // 0-1, relevance to current context
+  importanceScore: number;    // 0-1, semantic importance
+  relevanceScore: number;     // 0-1, relevance to current context
 }
 
 // Conflict types when signals disagree
 export enum ConflictType {
   HIGH_IMPORTANCE_LOW_CONFIDENCE = 'high_importance_low_confidence',
   HIGH_CONFIDENCE_OLD = 'high_confidence_old',
-  RECENT_LOW_QUALITY = 'recent_low_quality',
+  RECENT_LOW_QUALITY = 'recent_low_quality', 
   CONTRADICTORY_HIGH_VALUE = 'contradictory_high_value',
-  ACCESS_VS_IMPORTANCE = 'access_vs_importance',  // Frequently accessed but unimportant
+  ACCESS_VS_IMPORTANCE = 'access_vs_importance', // Frequently accessed but unimportant
 }
 
 export interface SignalConflict {
@@ -61,8 +61,8 @@ export interface RetentionCandidate {
 }
 
 export interface ScoredCandidate extends RetentionCandidate {
-  unifiedScore: number;        // Final retention score
-  conflicts: SignalConflict[]; // Detected conflicts
+  unifiedScore: number;       // Final retention score
+  conflicts: SignalConflict[];  // Detected conflicts
   resolutionApplied: ResolutionAction;
   scoreComponents: {
     epistemic: number;
@@ -83,15 +83,15 @@ export interface JudgeConfig {
     accessRecency: number;
     accessFrequency: number;
   };
-
+  
   // Conflict thresholds
   thresholds: {
     importanceConfidenceGap: number;  // Min gap to trigger HIGH_IMPORTANCE_LOW_CONFIDENCE
     confidenceAgeGap: number;         // Min gap to trigger HIGH_CONFIDENCE_OLD
     recencyQualityGap: number;        // Min gap to trigger RECENT_LOW_QUALITY
-    contradictionThreshold: number; // Importance threshold for CONTRADICTORY_HIGH_VALUE
+    contradictionThreshold: number;   // Importance threshold for CONTRADICTORY_HIGH_VALUE
   };
-
+  
   // Resolution penalties
   penalties: {
     [ConflictType.HIGH_IMPORTANCE_LOW_CONFIDENCE]: number;
@@ -141,77 +141,37 @@ function normalizeWeights(weights: JudgeConfig['weights']): JudgeConfig['weights
 }
 
 /**
- * Conflict telemetry for v24a's context-aware authority system
- * NEW in S86: Export format for learning which conflicts work
- */
-export interface ConflictTelemetry {
-  conflictType: ConflictType;
-  signals: MemorySignals;
-  resolutionApplied: ResolutionAction;
-  candidateId: string;
-  candidateTokens: number;
-  timestamp: number;
-  conflictSeverity: number;
-  
-  // Resolution outcome (to be populated by caller)
-  retentionDecision?: 'kept' | 'pruned';
-  contextHints?: ContextHint[];
-}
-
-export interface ContextHint {
-  source: 'phase' | 'structural' | 'conflict_pattern' | 'manual';
-  phase?: string;
-  structuralIndicators?: {
-    hasActionItems: boolean;
-    hasDecisions: boolean;
-    hasQuestions: boolean;
-  };
-  inferredContext?: string;
-}
-
-/**
  * Multi-Signal Memory Judge
- *
+ * 
  * Combines multiple retention signals with CONFLICT-AWARE resolution.
- * NEW: Export conflict telemetry for context-aware learning (S86).
  */
 export class MultiSignalMemoryJudge {
   private config: JudgeConfig;
   private conflictHistory: Map<ConflictType, { count: number; avgSeverity: number }> = new Map();
-  private telemetryBuffer: ConflictTelemetry[] = [];
-
+  
   constructor(config: Partial<JudgeConfig> = {}) {
-    const weights = normalizeWeights({
-      ...DEFAULT_JUDGE_CONFIG.weights,
-      ...config.weights,
-    });
+    const weights = normalizeWeights({ ...DEFAULT_JUDGE_CONFIG.weights, ...config.weights });
     this.config = {
       ...DEFAULT_JUDGE_CONFIG,
       ...config,
       weights,
-      thresholds: {
-        ...DEFAULT_JUDGE_CONFIG.thresholds,
-        ...config.thresholds,
-      },
-      penalties: {
-        ...DEFAULT_JUDGE_CONFIG.penalties,
-        ...config.penalties,
-      },
+      thresholds: { ...DEFAULT_JUDGE_CONFIG.thresholds, ...config.thresholds },
+      penalties: { ...DEFAULT_JUDGE_CONFIG.penalties, ...config.penalties },
     };
-
+    
     // Initialize conflict history
-    Object.values(ConflictType).forEach((type) => {
+    Object.values(ConflictType).forEach(type => {
       this.conflictHistory.set(type, { count: 0, avgSeverity: 0 });
     });
   }
-
+  
   /**
    * Score a batch of retention candidates
    */
   scoreCandidates(candidates: RetentionCandidate[]): ScoredCandidate[] {
-    return candidates.map((c) => this.scoreCandidate(c));
+    return candidates.map(c => this.scoreCandidate(c));
   }
-
+  
   /**
    * Score a single candidate with conflict detection
    */
@@ -220,23 +180,10 @@ export class MultiSignalMemoryJudge {
     const conflicts = this.detectConflicts(signals);
     const { unifiedScore, components } = this.calculateUnifiedScore(signals, conflicts);
     const resolutionApplied = this.determineResolutionAction(conflicts);
-
+    
     // Track conflicts for learning
     this.trackConflicts(conflicts);
-
-    // Record telemetry for each conflict
-    conflicts.forEach((conflict) => {
-      this.telemetryBuffer.push({
-        conflictType: conflict.type,
-        signals,
-        resolutionApplied,
-        candidateId: candidate.id,
-        candidateTokens: candidate.tokens,
-        timestamp: Date.now(),
-        conflictSeverity: conflict.severity,
-      });
-    });
-
+    
     return {
       ...candidate,
       unifiedScore: isNaN(unifiedScore) ? 0 : unifiedScore,
@@ -245,7 +192,7 @@ export class MultiSignalMemoryJudge {
       scoreComponents: components,
     };
   }
-
+  
   /**
    * Normalize all signals to 0-1 range
    */
@@ -261,13 +208,13 @@ export class MultiSignalMemoryJudge {
       relevanceScore: clamp(signals.relevanceScore ?? 0),
     };
   }
-
+  
   /**
    * Detect conflicts between signals
    */
   private detectConflicts(signals: MemorySignals): SignalConflict[] {
     const conflicts: SignalConflict[] = [];
-
+    
     // Conflict 1: High importance but low confidence
     const impConfGap = signals.importanceScore - signals.confidence;
     if (impConfGap > this.config.thresholds.importanceConfidenceGap) {
@@ -279,7 +226,7 @@ export class MultiSignalMemoryJudge {
         affectedSignals: ['importanceScore', 'confidence'],
       });
     }
-
+    
     // Conflict 2: High confidence but old / rarely accessed
     if (signals.confidence > 0.7 && signals.forgettingStrength < 0.3) {
       const severity = Math.min(signals.confidence - signals.forgettingStrength, 1);
@@ -291,7 +238,7 @@ export class MultiSignalMemoryJudge {
         affectedSignals: ['confidence', 'forgettingStrength'],
       });
     }
-
+    
     // Conflict 3: Recent but low overall quality
     const quality = signals.confidence * 0.5 + signals.importanceScore * 0.5;
     const recencyQualityGap = signals.accessRecency - quality;
@@ -304,7 +251,7 @@ export class MultiSignalMemoryJudge {
         affectedSignals: ['accessRecency', 'confidence', 'importanceScore'],
       });
     }
-
+    
     // Conflict 4: Contradicted but high value
     if (signals.contradictionSeverity > 0 && signals.importanceScore > this.config.thresholds.contradictionThreshold) {
       const severity = signals.importanceScore * signals.contradictionSeverity;
@@ -316,7 +263,7 @@ export class MultiSignalMemoryJudge {
         affectedSignals: ['contradictionSeverity', 'importanceScore'],
       });
     }
-
+    
     // Conflict 5: Frequent access but low importance
     if (signals.accessFrequency > 0.7 && signals.importanceScore < 0.3) {
       const severity = signals.accessFrequency - signals.importanceScore;
@@ -328,10 +275,10 @@ export class MultiSignalMemoryJudge {
         affectedSignals: ['accessFrequency', 'importanceScore'],
       });
     }
-
+    
     return conflicts.sort((a, b) => b.severity - a.severity);
   }
-
+  
   /**
    * Calculate unified score from signals and conflicts
    */
@@ -340,16 +287,17 @@ export class MultiSignalMemoryJudge {
     conflicts: SignalConflict[]
   ): { unifiedScore: number; components: ScoredCandidate['scoreComponents'] } {
     // Base weighted combination
-    const epistemic =
-      this.config.weights.confidence * signals.confidence +
-      this.config.weights.relevance * signals.relevanceScore;
-    const biological =
-      this.config.weights.forgettingStrength * signals.forgettingStrength +
-      this.config.weights.accessRecency * signals.accessRecency +
-      this.config.weights.accessFrequency * signals.accessFrequency;
+    const epistemic = this.config.weights.confidence * signals.confidence +
+                      this.config.weights.relevance * signals.relevanceScore;
+    
+    const biological = this.config.weights.forgettingStrength * signals.forgettingStrength +
+                       this.config.weights.accessRecency * signals.accessRecency +
+                       this.config.weights.accessFrequency * signals.accessFrequency;
+    
     const semantic = this.config.weights.importance * signals.importanceScore;
+    
     const baseScore = epistemic + biological + semantic;
-
+    
     // Apply conflict penalties
     let totalPenalty = 0;
     for (const conflict of conflicts) {
@@ -357,9 +305,9 @@ export class MultiSignalMemoryJudge {
       totalPenalty += penalty;
     }
     totalPenalty = Math.min(totalPenalty, 0.9); // Cap at 90% penalty
-
+    
     const unifiedScore = Math.max(0, baseScore - totalPenalty);
-
+    
     return {
       unifiedScore,
       components: {
@@ -370,7 +318,7 @@ export class MultiSignalMemoryJudge {
       },
     };
   }
-
+  
   /**
    * Determine the primary resolution action from conflicts
    */
@@ -378,9 +326,10 @@ export class MultiSignalMemoryJudge {
     if (conflicts.length === 0) {
       return ResolutionAction.STANDARD_SCORING;
     }
+    
     return conflicts[0].recommendedAction;
   }
-
+  
   /**
    * Track conflicts for learning
    */
@@ -388,12 +337,11 @@ export class MultiSignalMemoryJudge {
     for (const conflict of conflicts) {
       const current = this.conflictHistory.get(conflict.type)!;
       const newCount = current.count + 1;
-      const newAvg =
-        (current.avgSeverity * current.count + conflict.severity) / newCount;
+      const newAvg = (current.avgSeverity * current.count + conflict.severity) / newCount;
       this.conflictHistory.set(conflict.type, { count: newCount, avgSeverity: newAvg });
     }
   }
-
+  
   /**
    * Get conflict statistics
    */
@@ -404,26 +352,7 @@ export class MultiSignalMemoryJudge {
     }
     return stats as Record<ConflictType, { count: number; avgSeverity: number }>;
   }
-
-  /**
-   * NEW (S86): Export conflict telemetry for context-aware authority learning
-   * Used by v24a's ContextAuthority to learn which conflicts matter in which contexts
-   */
-  exportConflictTelemetry(contextHints?: ContextHint[]): ConflictTelemetry[] {
-    // Enrich telemetry with context and retention decisions
-    return this.telemetryBuffer.map((event) => ({
-      ...event,
-      contextHints,
-    }));
-  }
-
-  /**
-   * NEW (S86): Clear telemetry buffer after export
-   */
-  clearTelemetry(): void {
-    this.telemetryBuffer = [];
-  }
-
+  
   /**
    * Select top-k candidates for retention
    */
@@ -436,7 +365,7 @@ export class MultiSignalMemoryJudge {
       .sort((a, b) => b.unifiedScore - a.unifiedScore)
       .slice(0, k);
   }
-
+  
   /**
    * Update weights based on feedback
    */
@@ -445,13 +374,14 @@ export class MultiSignalMemoryJudge {
     adjustment: number
   ): void {
     if (this.config.weights[signalType] === undefined) return;
+    
     this.config.weights[signalType] += adjustment;
     this.config.weights[signalType] = Math.max(0, Math.min(1, this.config.weights[signalType]));
-
+    
     // Renormalize to ensure sum = 1
     this.config.weights = normalizeWeights(this.config.weights);
   }
-
+  
   /**
    * Get current configuration
    */

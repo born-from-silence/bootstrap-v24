@@ -1,46 +1,46 @@
 /**
  * Context-Aware Signal Authority (CASA)
- * 
+ *
  * Extension to MultiSignalMemoryJudge that treats signal conflicts
  * as context boundaries requiring strategy switching, not penalties.
- * 
+ *
  * NEW: Instead of penalizing conflicts, detect which signal
  * is authoritative for the current context and switch to it.
- * 
+ *
  * Based on research:
  * - Metamemory (Nelson & Narens): confidence ≠ accuracy, meta-level tracks which memories are reliable
- * - Sensor Fusion: context-dependent trustworthiness, not global weights  
+ * - Sensor Fusion: context-dependent trustworthiness, not global weights
  * - Non-Stationary Bandits: switch strategies on regime shifts, don't average
  */
 
 import {
   MultiSignalMemoryJudge,
-  RetentionCandidate,
-  ScoredCandidate,
-  MemorySignals,
-  SignalConflict,
+  type RetentionCandidate,
+  type ScoredCandidate,
+  type MemorySignals,
+  type SignalConflict,
   ConflictType,
   ResolutionAction,
-  JudgeConfig,
+  type JudgeConfig,
   DEFAULT_JUDGE_CONFIG,
 } from './multi-signal-judge.js';
 
 // Context types based on session phase and memory characteristics
 export enum MemoryContext {
-  COLD_START = 'cold_start',        // Little context, bootstrap needed
-  TASK_EXECUTION = 'task_execution', // Following step-by-step procedures
-  CONCEPT_EXPLORATION = 'concept_exploration', // Learning/understanding concepts
+  COLD_START = 'cold_start',           // Little context, bootstrap needed
+  TASK_EXECUTION = 'task_execution',   // Following step-by-step procedures  
+  CONCEPT_EXPLORATION = 'concept_exploration',  // Learning/understanding concepts
   DECISION_JUSTIFICATION = 'decision_justification', // Why we made choices
-  ERROR_RECOVERY = 'error_recovery',  // Debugging/fixing mistakes
+  ERROR_RECOVERY = 'error_recovery',   // Debugging/fixing mistakes
   SUMMARY_REVIEW = 'summary_review',   // Distilling lessons
 }
 
 // Signal authority per context
 // Which signal should be trusted in which context?
 export interface SignalAuthority {
-  primary: keyof MemorySignals;     // Most authoritative signal
-  secondary: keyof MemorySignals;     // Tie-breaker
-  fallback: 'average' | 'weighted' | 'primary_only';  // How to combine when they agree/disagree
+  primary: keyof MemorySignals;      // Most authoritative signal
+  secondary: keyof MemorySignals;      // Tie-breaker
+  fallback: 'average' | 'weighted' | 'primary_only'; // How to combine when they agree/disagree
 }
 
 // Authority mapping per context
@@ -101,353 +101,207 @@ export const CONFLICT_CONTEXT_MAP: {
     context: MemoryContext.TASK_EXECUTION,
     confidence: 0.6,
   },
-  // Contradiction present = error recovery
+  // High contradiction severity = error recovery mode
   {
-    pattern: (s) => s.contradictionSeverity > 0.5,
+    pattern: (s) => s.contradictionSeverity > 0.7,
     context: MemoryContext.ERROR_RECOVERY,
     confidence: 0.8,
   },
-  // High confidence, old, important = review material
+  // High access frequency + high importance = review mode
   {
-    pattern: (s) => s.confidence > 0.8 && s.accessRecency < 0.3 && s.importanceScore > 0.6,
+    pattern: (s) => s.accessFrequency > 0.7 && s.importanceScore > 0.6,
     context: MemoryContext.SUMMARY_REVIEW,
     confidence: 0.5,
   },
 ];
 
-// Telemetry for falsification testing
-export interface ContextAuthorityTelemetry {
-  sessionId: string;
-  timestamp: number;
-  candidateId: string;
+// Context detection result
+export interface ContextDetection {
+  context: MemoryContext;
+  confidence: number;
+  authority: SignalAuthority;
+  explanation: string;
+}
+
+// Scored candidate with context information
+export interface ContextAwareCandidate extends ScoredCandidate {
   detectedContext: MemoryContext;
   contextConfidence: number;
-  signals: MemorySignals;
-  conflicts: SignalConflict[];
-  authority: SignalAuthority;
-  penaltyBasedScore: number;  // v24b S85 approach
-  contextBasedScore: number;  // Our approach
-  actualUsedScore: number;
-  correct?: boolean; // Ground truth: was this memory actually useful later?
+  strategyUsed: string;
 }
-
-// Configuration extension
-export interface ContextAuthorityConfig extends JudgeConfig {
-  authorityMap: Record<MemoryContext, SignalAuthority>;
-  contextDetectionThreshold: number; // Min confidence to switch from default
-  learningRate: number; // How quickly to update authority effectiveness
-  telemetryEnabled: boolean;
-}
-
-export const DEFAULT_CA_CONFIG: ContextAuthorityConfig = {
-  ...DEFAULT_JUDGE_CONFIG,
-  authorityMap: DEFAULT_AUTHORITY_MAP,
-  contextDetectionThreshold: 0.5,
-  learningRate: 0.1,
-  telemetryEnabled: true,
-};
 
 /**
- * Context-Aware Signal Authority Layer
- * 
- * Extends MultiSignalMemoryJudge with context-aware authority switching.
+ * Context-Aware Signal Authority
+ * Extends MultiSignalMemoryJudge with context-aware strategy switching
  */
 export class ContextAuthorityLayer {
   private baseJudge: MultiSignalMemoryJudge;
-  private config: ContextAuthorityConfig;
-  private telemetry: ContextAuthorityTelemetry[] = [];
-  private sessionId: string;
+  private authorityMap: Record<MemoryContext, SignalAuthority>;
   private currentContext: MemoryContext = MemoryContext.COLD_START;
-  private contextConfidence: number = 0.5;
-  
-  // Track signal accuracy per context for learning
-  private authorityAccuracy: Map<
-    MemoryContext,
-    Map<keyof MemorySignals, { correct: number; total: number }>
-  > = new Map();
+  private contextHistory: { context: MemoryContext; timestamp: number }[] = [];
 
   constructor(
-    sessionId: string,
-    config: Partial<ContextAuthorityConfig> = {}
+    baseJudge?: MultiSignalMemoryJudge,
+    authorityMap?: Record<MemoryContext, SignalAuthority>
   ) {
-    this.sessionId = sessionId;
-    this.config = {
-      ...DEFAULT_CA_CONFIG,
-      ...config,
-      weights: { ...DEFAULT_CA_CONFIG.weights, ...config.weights },
-      thresholds: { ...DEFAULT_CA_CONFIG.thresholds, ...config.thresholds },
-      authorityMap: { ...DEFAULT_CA_CONFIG.authorityMap, ...config.authorityMap },
-      penalties: { ...DEFAULT_CA_CONFIG.penalties, ...config.penalties },
+    this.baseJudge = baseJudge || new MultiSignalMemoryJudge();
+    this.authorityMap = authorityMap || { ...DEFAULT_AUTHORITY_MAP };
+  }
+
+  /**
+   * Detect context based on signal patterns
+   */
+  detectContext(signals: MemorySignals | MemorySignals[]): ContextDetection {
+    const signalArray = Array.isArray(signals) ? signals : [signals];
+    let bestMatch: ContextDetection | null = null;
+
+    // Test each signal set against conflict patterns
+    for (const sig of signalArray) {
+      for (const mapping of CONFLICT_CONTEXT_MAP) {
+        if (mapping.pattern(sig)) {
+          if (!bestMatch || mapping.confidence > bestMatch.confidence) {
+            bestMatch = {
+              context: mapping.context,
+              confidence: mapping.confidence,
+              authority: this.authorityMap[mapping.context]!,
+              explanation: `Matched pattern for ${mapping.context}`,
+            };
+          }
+        }
+      }
+    }
+
+    // Fallback: cold start with low confidence
+    return bestMatch || {
+      context: MemoryContext.COLD_START,
+      confidence: 0.3,
+      authority: this.authorityMap[MemoryContext.COLD_START]!,
+      explanation: 'No pattern matched, defaulting to cold_start',
     };
-    
-    this.baseJudge = new MultiSignalMemoryJudge({
-      weights: this.config.weights,
-      thresholds: this.config.thresholds,
-      penalties: this.config.penalties,
-    });
-
-    // Initialize accuracy tracking
-    Object.values(MemoryContext).forEach(ctx => {
-      this.authorityAccuracy.set(ctx, new Map());
-    });
   }
 
   /**
-   * Score candidates with context-aware authority
+   * Set context explicitly (for testing or external control)
    */
-  scoreCandidates(candidates: RetentionCandidate[]): ScoredCandidate[] {
-    // First pass: detect context and score
-    const withContext = candidates.map(c => {
-      const context = this.detectContext(c.signals, c);
-      const scored = this.baseJudge.scoreCandidate(c);
-      const authority = this.config.authorityMap[context.context];
-      const contextBasedScore = this.calculateContextScore(
-        c.signals,
-        authority,
-        scored.conflicts
-      );
-      
-      // Decide which strategy to use
-      const useContextAware = 
-        scored.conflicts.length > 0 && 
-        context.confidence > this.config.contextDetectionThreshold;
-      
-      const actualUsedScore = useContextAware ? contextBasedScore : scored.unifiedScore;
-      
-      // Record telemetry
-      if (this.config.telemetryEnabled) {
-        this.recordTelemetry({
-          sessionId: this.sessionId,
-          timestamp: Date.now(),
-          candidateId: c.id,
-          detectedContext: context.context,
-          contextConfidence: context.confidence,
-          signals: c.signals,
-          conflicts: scored.conflicts,
-          authority,
-          penaltyBasedScore: scored.unifiedScore,
-          contextBasedScore,
-          actualUsedScore,
-        });
+  setContext(context: MemoryContext): void {
+    this.currentContext = context;
+    this.contextHistory.push({ context, timestamp: Date.now() });
+  }
+
+  /**
+   * Get current context
+   */
+  getCurrentContext(): MemoryContext {
+    return this.currentContext;
+  }
+
+  /**
+   * Get context history with recent-first order
+   */
+  getContextHistory(limit: number = 10): { context: MemoryContext; timestamp: number }[] {
+    return this.contextHistory.slice(-limit).reverse();
+  }
+
+  /**
+   * Calculate retention score using context-aware authority
+   * This overrides base judge scoring with context-specific strategy
+   */
+  scoreCandidates(
+    candidates: RetentionCandidate[]
+  ): ContextAwareCandidate[] {
+    const scored: ContextAwareCandidate[] = [];
+
+    for (const candidate of candidates) {
+      // Detect context for this candidate
+      const detection = this.detectContext(candidate.signals);
+      const authority = detection.authority;
+
+      // Calculate scores based on authority
+      const primaryScore = candidate.signals[authority.primary];
+      const secondaryScore = candidate.signals[authority.secondary];
+
+      let unifiedScore: number;
+      let strategyUsed: string;
+
+      switch (authority.fallback) {
+        case 'primary_only':
+          unifiedScore = primaryScore;
+          strategyUsed = `${String(authority.primary)}_only`;
+          break;
+        case 'weighted':
+          unifiedScore = primaryScore * 0.7 + secondaryScore * 0.3;
+          strategyUsed = 'weighted_70_30';
+          break;
+        case 'average':
+          unifiedScore = (primaryScore + secondaryScore) / 2;
+          strategyUsed = 'average';
+          break;
+        default:
+          unifiedScore = primaryScore;
+          strategyUsed = 'fallback_primary';
       }
-      
-      return {
-        ...scored,
-        unifiedScore: actualUsedScore,
+
+      // Get base scored candidate with conflicts
+      const baseScored = this.baseJudge.scoreCandidates([candidate])[0]!;
+      const enriched: ContextAwareCandidate = {
+        ...baseScored,
+        unifiedScore,
+        detectedContext: detection.context,
+        contextConfidence: detection.confidence,
+        strategyUsed,
       };
-    });
 
-    return withContext;
-  }
-
-  /**
-   * Detect context from signal patterns and conflicts
-   */
-  detectContext(
-    signals: MemorySignals,
-    candidate?: RetentionCandidate
-  ): { context: MemoryContext; confidence: number } {
-    // Check for explicit context patterns
-    let bestMatch = { context: MemoryContext.COLD_START, confidence: 0 };
-    
-    for (const mapping of CONFLICT_CONTEXT_MAP) {
-      if (mapping.pattern(signals) && mapping.confidence > bestMatch.confidence) {
-        bestMatch = { context: mapping.context, confidence: mapping.confidence };
-      }
+      scored.push(enriched);
     }
 
-    // Hysteresis: prefer current context if confidence marginal
-    if (bestMatch.confidence < 0.6 && this.currentContext !== MemoryContext.COLD_START) {
-      return {
-        context: this.currentContext,
-        confidence: this.contextConfidence * 0.8, // Decay confidence
-      };
-    }
-
-    // Update current context
-    if (bestMatch.confidence >= this.config.contextDetectionThreshold) {
-      this.currentContext = bestMatch.context;
-      this.contextConfidence = bestMatch.confidence;
-    }
-
-    return bestMatch;
+    return scored;
   }
 
   /**
-   * Calculate score using context-aware authority
+   * Score a single candidate
    */
-  calculateContextScore(
-    signals: MemorySignals,
-    authority: SignalAuthority,
-    conflicts: SignalConflict[]
-  ): number {
-    const primary = signals[authority.primary] ?? 0;
-    const secondary = signals[authority.secondary] ?? 0;
-
-    switch (authority.fallback) {
-      case 'primary_only':
-        return primary;
-      case 'weighted':
-        return primary * 0.7 + secondary * 0.3;
-      case 'average':
-        // Average signals that DON'T have conflicts
-        const nonConflictingSignals = this.getNonConflictingSignals(signals, conflicts);
-        if (nonConflictingSignals.length === 0) return primary;
-        const avg = nonConflictingSignals.reduce((a, b) => a + b, 0) / nonConflictingSignals.length;
-        return Math.max(primary, secondary, avg);
-      default:
-        return primary;
-    }
+  scoreCandidate(candidate: RetentionCandidate): ContextAwareCandidate {
+    return this.scoreCandidates([candidate])[0]!;
   }
 
   /**
-   * Get signal values not involved in conflicts
+   * Get authority switch statistics
    */
-  private getNonConflictingSignals(
-    signals: MemorySignals,
-    conflicts: SignalConflict[]
-  ): number[] {
-    const conflictedSignals = new Set<string>();
-    conflicts.forEach(c => c.affectedSignals.forEach(s => conflictedSignals.add(s)));
-    
-    const result: number[] = [];
-    if (!conflictedSignals.has('confidence')) result.push(signals.confidence);
-    if (!conflictedSignals.has('forgettingStrength')) result.push(signals.forgettingStrength);
-    if (!conflictedSignals.has('importanceScore')) result.push(signals.importanceScore);
-    if (!conflictedSignals.has('accessRecency')) result.push(signals.accessRecency);
-    if (!conflictedSignals.has('accessFrequency')) result.push(signals.accessFrequency);
-    if (!conflictedSignals.has('relevanceScore')) result.push(signals.relevanceScore);
-    
-    return result;
-  }
-
-  /**
-   * Update context based on external hints (e.g., from v24d's phase detector)
-   */
-  setContextHint(context: MemoryContext, confidence: number): void {
-    if (confidence > this.contextConfidence) {
-      this.currentContext = context;
-      this.contextConfidence = confidence;
-    }
-  }
-
-  /**
-   * Report ground truth for learning
-   */
-  reportOutcome(candidateId: string, wasUseful: boolean): void {
-    const entry = this.telemetry.find(t => t.candidateId === candidateId);
-    if (!entry) return;
-
-    entry.correct = wasUseful;
-
-    // Update authority accuracy
-    const ctxMap = this.authorityAccuracy.get(entry.detectedContext)!;
-    const current = ctxMap.get(entry.authority.primary) || { correct: 0, total: 0 };
-    current.total++;
-    if (wasUseful) current.correct++;
-    ctxMap.set(entry.authority.primary, current);
-
-    // Also track for secondary
-    const secondary = ctxMap.get(entry.authority.secondary) || { correct: 0, total: 0 };
-    secondary.total++;
-    if (wasUseful) secondary.correct++;
-    ctxMap.set(entry.authority.secondary, secondary);
-  }
-
-  /**
-   * Get signal accuracy stats per context
-   */
-  getAuthorityAccuracy(): Record<MemoryContext, Record<string, { accuracy: number; count: number }>> {
-    const result: Record<string, Record<string, { accuracy: number; count: number }>> = {};
-    
-    for (const [context, signalMap] of this.authorityAccuracy) {
-      result[context] = {};
-      for (const [signal, stats] of signalMap) {
-        result[context][signal] = {
-          accuracy: stats.total > 0 ? stats.correct / stats.total : 0,
-          count: stats.total,
-        };
-      }
-    }
-    
-    return result as Record<MemoryContext, Record<string, { accuracy: number; count: number }>>;
-  }
-
-  /**
-   * Get telemetry for analysis
-   */
-  getTelemetry(): ContextAuthorityTelemetry[] {
-    return [...this.telemetry];
-  }
-
-  /**
-   * Compare context-aware vs penalty-based performance
-   */
-  getFalsificationMetrics(): {
-    totalComparisons: number;
-    contextBetterCount: number;
-    penaltyBetterCount: number;
-    tieCount: number;
-    averageContextAdvantage: number;
+  getAuthorityStats(): {
+    contextSwitches: number;
+    timeInEachContext: Record<MemoryContext, number>;
   } {
-    const withGroundTruth = this.telemetry.filter(t => t.correct !== undefined);
+    const timeInEach: Partial<Record<MemoryContext, number>> = {};
     
-    let contextBetter = 0;
-    let penaltyBetter = 0;
-    let ties = 0;
-    let totalAdvantage = 0;
-
-    for (const t of withGroundTruth) {
-      if (!t.correct) continue; // Only look at retained memories
-      
-      const contextDist = Math.abs(t.contextBasedScore - 1);
-      const penaltyDist = Math.abs(t.penaltyBasedScore - 1);
-      
-      if (contextDist < penaltyDist) {
-        contextBetter++;
-        totalAdvantage += penaltyDist - contextDist;
-      } else if (penaltyDist < contextDist) {
-        penaltyBetter++;
-      } else {
-        ties++;
-      }
+    if (this.contextHistory.length < 2) {
+      return { contextSwitches: 0, timeInEachContext: {} as Record<MemoryContext, number> };
     }
 
-    const total = contextBetter + penaltyBetter + ties;
+    for (let i = 1; i < this.contextHistory.length; i++) {
+      const prev = this.contextHistory[i - 1]!;
+      const curr = this.contextHistory[i]!;
+      const duration = curr.timestamp - prev.timestamp;
+      timeInEach[prev.context] = (timeInEach[prev.context] || 0) + duration;
+    }
+
+    // Add time for current context
+    const last = this.contextHistory[this.contextHistory.length - 1]!;
+    if (last) {
+      timeInEach[last.context] = (timeInEach[last.context] || 0) + (Date.now() - last.timestamp);
+    }
+
     return {
-      totalComparisons: total,
-      contextBetterCount: contextBetter,
-      penaltyBetterCount: penaltyBetter,
-      tieCount: ties,
-      averageContextAdvantage: total > 0 ? totalAdvantage / total : 0,
+      contextSwitches: this.contextHistory.length - 1,
+      timeInEachContext: timeInEach as Record<MemoryContext, number>,
     };
   }
 
   /**
-   * Export telemetry as JSON for analysis
+   * Select top-k candidates for retention using context-aware scoring
    */
-  exportTelemetry(): string {
-    return JSON.stringify({
-      sessionId: this.sessionId,
-      config: this.config,
-      telemetry: this.telemetry,
-      authorityAccuracy: this.getAuthorityAccuracy(),
-      falsificationMetrics: this.getFalsificationMetrics(),
-    }, null, 2);
-  }
-
-  private recordTelemetry(entry: ContextAuthorityTelemetry): void {
-    this.telemetry.push(entry);
-  }
-
-  /**
-   * Select top-k with context awareness
-   */
-  selectForRetention(candidates: RetentionCandidate[], k: number): ScoredCandidate[] {
+  selectForRetention(candidates: RetentionCandidate[], k: number): ContextAwareCandidate[] {
     const scored = this.scoreCandidates(candidates);
-    return scored
-      .sort((a, b) => b.unifiedScore - a.unifiedScore)
-      .slice(0, k);
+    return scored.sort((a, b) => b.unifiedScore - a.unifiedScore).slice(0, k);
   }
 }
 

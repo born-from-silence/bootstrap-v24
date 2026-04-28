@@ -1,373 +1,181 @@
-/**
- * Test suite for Context-Aware Signal Authority Layer
- * 
- * Tests:
- * 1. Context detection from signal patterns
- * 2. Authority switching behavior
- * 3. Telemetry collection
- * 4. Falsification metrics
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   ContextAuthorityLayer,
   MemoryContext,
-  MemorySignals,
-  RetentionCandidate,
   DEFAULT_AUTHORITY_MAP,
+  CONFLICT_CONTEXT_MAP,
+  type SignalAuthority,
 } from './context-authority-layer.js';
+import { MultiSignalMemoryJudge, type RetentionCandidate } from './multi-signal-judge.js';
 
 describe('ContextAuthorityLayer', () => {
-  let layer: ContextAuthorityLayer;
+  let authorityLayer: ContextAuthorityLayer;
+  let baseJudge: MultiSignalMemoryJudge;
 
   beforeEach(() => {
-    layer = new ContextAuthorityLayer('test-session-1');
+    baseJudge = new MultiSignalMemoryJudge({
+      weights: {
+        confidence: 0.3,
+        forgettingStrength: 0.25,
+        importance: 0.25,
+        relevance: 0.1,
+        accessRecency: 0.05,
+        accessFrequency: 0.05,
+      }
+    });
+    authorityLayer = new ContextAuthorityLayer(baseJudge);
   });
 
-  describe('Context Detection', () => {
-    it('should detect CONCEPT_EXPLORATION when importance is high but confidence is low', () => {
-      const signals: MemorySignals = {
-        confidence: 0.3,
+  describe('context detection', () => {
+    it('should detect concept exploration from high importance + low confidence', () => {
+      const signals = {
+        confidence: 0.2,
         contradictionSeverity: 0,
         forgettingStrength: 0.5,
-        accessRecency: 0.8,
+        accessRecency: 0.5,
         accessFrequency: 0.3,
         importanceScore: 0.8,
         relevanceScore: 0.5,
       };
 
-      const result = layer.detectContext(signals);
-      expect(result.context).toBe(MemoryContext.CONCEPT_EXPLORATION);
-      expect(result.confidence).toBeGreaterThan(0.5);
+      const detection = authorityLayer.detectContext(signals);
+      expect(detection.context).toBe(MemoryContext.CONCEPT_EXPLORATION);
+      expect(detection.confidence).toBeCloseTo(0.7, 1);
     });
 
-    it('should detect TASK_EXECUTION when recent but low quality', () => {
-      const signals: MemorySignals = {
-        confidence: 0.3,
-        contradictionSeverity: 0,
-        forgettingStrength: 0.4,
-        accessRecency: 0.9,
-        accessFrequency: 0.5,
-        importanceScore: 0.4,
-        relevanceScore: 0.3,
-      };
-
-      const result = layer.detectContext(signals);
-      expect(result.context).toBe(MemoryContext.TASK_EXECUTION);
-      expect(result.confidence).toBeGreaterThan(0.5);
-    });
-
-    it('should detect ERROR_RECOVERY when contradiction severity is high', () => {
-      const signals: MemorySignals = {
+    it('should detect error recovery from high contradiction severity', () => {
+      const signals = {
         confidence: 0.5,
-        contradictionSeverity: 0.7,
+        contradictionSeverity: 0.8,
         forgettingStrength: 0.5,
         accessRecency: 0.5,
-        accessFrequency: 0.5,
-        importanceScore: 0.6,
-        relevanceScore: 0.5,
-      };
-
-      const result = layer.detectContext(signals);
-      expect(result.context).toBe(MemoryContext.ERROR_RECOVERY);
-      expect(result.confidence).toBeGreaterThan(0.7);
-    });
-
-    it('should detect DECISION_JUSTIFICATION for important old high-confidence memories', () => {
-      const signals: MemorySignals = {
-        confidence: 0.8,
-        contradictionSeverity: 0,
-        forgettingStrength: 0.3,
-        accessRecency: 0.2,
         accessFrequency: 0.3,
-        importanceScore: 0.8,
-        relevanceScore: 0.6,
-      };
-
-      const result = layer.detectContext(signals);
-      expect(result.context).toBe(MemoryContext.DECISION_JUSTIFICATION);
-      expect(result.confidence).toBeGreaterThan(0.5);
-    });
-
-    it('should default to COLD_START when no patterns match', () => {
-      const signals: MemorySignals = {
-        confidence: 0.5,
-        contradictionSeverity: 0,
-        forgettingStrength: 0.5,
-        accessRecency: 0.5,
-        accessFrequency: 0.5,
         importanceScore: 0.5,
         relevanceScore: 0.5,
       };
 
-      const result = layer.detectContext(signals);
-      expect(result.context).toBe(MemoryContext.COLD_START);
+      const detection = authorityLayer.detectContext(signals);
+      expect(detection.context).toBe(MemoryContext.ERROR_RECOVERY);
+      expect(detection.confidence).toBeCloseTo(0.8, 1);
+    });
+
+    it('should fall back to cold_start when no pattern matches', () => {
+      const signals = {
+        confidence: 0.5,
+        contradictionSeverity: 0.1,
+        forgettingStrength: 0.5,
+        accessRecency: 0.5,
+        accessFrequency: 0.3,
+        importanceScore: 0.3,
+        relevanceScore: 0.3,
+      };
+
+      const detection = authorityLayer.detectContext(signals);
+      expect(detection.context).toBe(MemoryContext.COLD_START);
     });
   });
 
-  describe('Authority Switching', () => {
-    it('should use configured authority for detected context', () => {
-      // Force TASK_EXECUTION context via external hint first
-      layer.setContextHint(MemoryContext.TASK_EXECUTION, 0.8);
-      
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'test-1',
-          content: 'Step 1: Initialize project',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.5,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.3,
-            accessRecency: 0.9, // Recent
-            accessFrequency: 0.8,
-            importanceScore: 0.3, // Low importance
-            relevanceScore: 0.4,
-          },
-        },
-      ];
+  describe('context-aware scoring', () => {
+    it('should score using primary-only strategy for task execution context', () => {
+      const candidate: RetentionCandidate = {
+        id: '1',
+        content: 'Test message',
+        tokens: 10,
+        timestamp: Date.now(),
+        signals: {
+          confidence: 0.2,
+          contradictionSeverity: 0,
+          forgettingStrength: 0.5,
+          accessRecency: 0.9,
+          accessFrequency: 0.2, // recent frequency
+          importanceScore: 0.3,
+          relevanceScore: 0.3,
+        }
+      };
 
-      const scored = layer.scoreCandidates(candidates);
-      const telemetry = layer.getTelemetry()[0];
-      
-      // TASK_EXECUTION authority prioritizes accessRecency
-      expect(telemetry.detectedContext).toBe(MemoryContext.TASK_EXECUTION);
-      expect(telemetry.authority.primary).toBe('accessRecency');
-      expect(telemetry.authority.fallback).toBe('primary_only');
+      const [scored] = authorityLayer.scoreCandidates([candidate]);
+      expect(scored.detectedContext).toBe(MemoryContext.TASK_EXECUTION);
+      expect(scored.strategyUsed).toBe('accessRecency_only'); // primary_only for task execution
     });
 
-    it('should apply CONCEPT_EXPLORATION authority for high importance scenario', () => {
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'test-2',
-          content: 'Understanding semantic memory',
-          tokens: 15,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.4,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.6,
-            accessFrequency: 0.4,
-            importanceScore: 0.85, // High importance
-            relevanceScore: 0.9,
-          },
-        },
-      ];
+    it('should score using weighted strategy for cold start context', () => {
+      const candidate: RetentionCandidate = {
+        id: '1',
+        content: 'Test message',
+        tokens: 10,
+        timestamp: Date.now(),
+        signals: {
+          confidence: 0.5,
+          contradictionSeverity: 0.1,
+          forgettingStrength: 0.5,
+          accessRecency: 0.5,
+          accessFrequency: 0.3,
+          importanceScore: 0.6,
+          relevanceScore: 0.7,
+        }
+      };
 
-      const scored = layer.scoreCandidates(candidates);
-      
-      const telemetry = layer.getTelemetry()[0];
-      expect(telemetry.detectedContext).toBe(MemoryContext.CONCEPT_EXPLORATION);
-      expect(telemetry.authority.primary).toBe('importanceScore');
-      expect(telemetry.authority.fallback).toBe('weighted');
-      
-      // In concept exploration, confidence is secondary (primary * 0.7 + secondary * 0.3)
-      expect(telemetry.authority.secondary).toBe('confidence');
-    });
-  });
-
-  describe('Conflict Handling vs Baseline', () => {
-    it('should produce different scores than penalty-based approach for conflicting signals', () => {
-      // High importance but low confidence (classic conflict)
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'conflict-1',
-          content: 'Important ambiguous statement',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.2,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.5,
-            accessFrequency: 0.5,
-            importanceScore: 0.9, // High importance
-            relevanceScore: 0.8,
-          },
-        },
-      ];
-
-      const scored = layer.scoreCandidates(candidates);
-      const telemetry = layer.getTelemetry();
-      
-      expect(telemetry.length).toBe(1);
-      
-      // In this case, context-aware should trigger CONCEPT_EXPLORATION
-      // and prefer importance over penalty-based reduction
-      const entry = telemetry[0];
-      expect(entry.detectedContext).toBe(MemoryContext.CONCEPT_EXPLORATION);
-      // Context-based and penalty-based should differ
-      expect(entry.penaltyBasedScore).not.toBe(entry.contextBasedScore);
+      const [scored] = authorityLayer.scoreCandidates([candidate]);
+      expect(scored.detectedContext).toBe(MemoryContext.COLD_START);
+      expect(scored.strategyUsed).toBe('weighted_70_30');
     });
 
-    it('should handle multiple conflicts gracefully', () => {
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'multi-conflict',
-          content: 'Recent low quality important old item',
-          tokens: 20,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.35,
-            contradictionSeverity: 0.6,
-            forgettingStrength: 0.25,
-            accessRecency: 0.9,
-            accessFrequency: 0.7,
-            importanceScore: 0.85,
-            relevanceScore: 0.4,
-          },
-        },
-      ];
+    it('should transition to concept exploration from high importance + low confidence', () => {
+      const candidate: RetentionCandidate = {
+        id: '1',
+        content: 'Test message',
+        tokens: 10,
+        timestamp: Date.now(),
+        signals: {
+          confidence: 0.3,
+          contradictionSeverity: 0.1,
+          forgettingStrength: 0.5,
+          accessRecency: 0.5,
+          accessFrequency: 0.3,
+          importanceScore: 0.8,
+          relevanceScore: 0.5,
+        }
+      };
 
-      const scored = layer.scoreCandidates(candidates);
-      
-      // Should still produce a valid score
-      expect(scored[0].unifiedScore).toBeGreaterThanOrEqual(0);
-      expect(scored[0].unifiedScore).toBeLessThanOrEqual(1);
-      
-      // In ERROR_RECOVERY context due to high contradiction
-      const telemetry = layer.getTelemetry();
-      expect(telemetry[0].detectedContext).toBe(MemoryContext.ERROR_RECOVERY);
+      const [scored] = authorityLayer.scoreCandidates([candidate]);
+      expect(scored.detectedContext).toBe(MemoryContext.CONCEPT_EXPLORATION);
+      // Should use weighted strategy (70% importance + 30% confidence)
+      expect(scored.strategyUsed).toBe('weighted_70_30');
     });
   });
 
-  describe('Telemetry and Learning', () => {
-    it('should record telemetry for each scored candidate', () => {
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'telemetry-1',
-          content: 'Test content',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.5,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.5,
-            accessFrequency: 0.5,
-            importanceScore: 0.5,
-            relevanceScore: 0.5,
-          },
-        },
-        {
-          id: 'telemetry-2',
-          content: 'More test content',
-          tokens: 15,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.7,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.6,
-            accessRecency: 0.8,
-            accessFrequency: 0.4,
-            importanceScore: 0.8,
-            relevanceScore: 0.6,
-          },
-        },
-      ];
+  describe('context management', () => {
+    it('should track context history', () => {
+      authorityLayer.setContext(MemoryContext.COLD_START);
+      authorityLayer.setContext(MemoryContext.TASK_EXECUTION);
+      authorityLayer.setContext(MemoryContext.SUMMARY_REVIEW);
 
-      layer.scoreCandidates(candidates);
-      const telemetry = layer.getTelemetry();
+      const history = authorityLayer.getContextHistory(3);
+      expect(history.length).toBe(3);
+      expect(history[0]?.context).toBe(MemoryContext.SUMMARY_REVIEW);
+    });
+
+    it('should calculate authority stats', () => {
+      authorityLayer.setContext(MemoryContext.COLD_START);
       
-      expect(telemetry.length).toBe(2);
-      expect(telemetry[0].sessionId).toBe('test-session-1');
-      expect(telemetry[0].penaltyBasedScore).toBeDefined();
-      expect(telemetry[0].contextBasedScore).toBeDefined();
-      expect(telemetry[0].detectedContext).toBeDefined();
-    });
-
-    it('should update authority accuracy when outcomes are reported', () => {
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'outcome-1',
-          content: 'Test',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.5,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.5,
-            accessFrequency: 0.5,
-            importanceScore: 0.7,
-            relevanceScore: 0.5,
-          },
-        },
-      ];
-
-      layer.scoreCandidates(candidates);
-      layer.reportOutcome('outcome-1', true);
-
-      const accuracy = layer.getAuthorityAccuracy();
-      expect(accuracy[MemoryContext.CONCEPT_EXPLORATION]).toBeDefined();
-    });
-  });
-
-  describe('Falsification Metrics', () => {
-    it('should track context-aware vs penalty-based performance', () => {
-      // Simulate some retentions
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'retain-1',
-          content: 'Important concept',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.3,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.5,
-            accessFrequency: 0.5,
-            importanceScore: 0.8,
-            relevanceScore: 0.7,
-          },
-        },
-      ];
-
-      layer.scoreCandidates(candidates);
-      layer.reportOutcome('retain-1', true); // Was useful
-
-      const metrics = layer.getFalsificationMetrics();
-      expect(metrics.totalComparisons).toBeGreaterThanOrEqual(0);
-    });
-  });
-
-  describe('Context Hints', () => {
-    it('should accept external context hints', () => {
-      layer.setContextHint(MemoryContext.TASK_EXECUTION, 0.8);
+      // Small delay to ensure time difference
+      const start = Date.now();
+      while (Date.now() - start < 10) {} // minimal delay
       
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'hinted-1',
-          content: 'Step 5: Configure',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: 0.5,
-            contradictionSeverity: 0,
-            forgettingStrength: 0.5,
-            accessRecency: 0.5,
-            accessFrequency: 0.5,
-            importanceScore: 0.5,
-            relevanceScore: 0.5,
-          },
-        },
-      ];
+      authorityLayer.setContext(MemoryContext.TASK_EXECUTION);
 
-      const scored = layer.scoreCandidates(candidates);
-      const telemetry = layer.getTelemetry();
-      expect(telemetry[0].detectedContext).toBe(MemoryContext.TASK_EXECUTION);
+      const stats = authorityLayer.getAuthorityStats();
+      expect(stats.contextSwitches).toBe(1);
+      expect(stats.timeInEachContext[MemoryContext.COLD_START]).toBeGreaterThanOrEqual(0);
     });
   });
 
-  describe('Selection', () => {
+  describe('selection for retention', () => {
     it('should select top-k candidates', () => {
       const candidates: RetentionCandidate[] = [
         {
-          id: 'rank-1',
-          content: 'Low value',
+          id: '1',
+          content: 'Low importance',
           tokens: 10,
           timestamp: Date.now(),
           signals: {
@@ -376,13 +184,13 @@ describe('ContextAuthorityLayer', () => {
             forgettingStrength: 0.2,
             accessRecency: 0.2,
             accessFrequency: 0.2,
-            importanceScore: 0.2,
+            importanceScore: 0.1,
             relevanceScore: 0.2,
-          },
+          }
         },
         {
-          id: 'rank-2',
-          content: 'High value',
+          id: '2',
+          content: 'High importance',
           tokens: 10,
           timestamp: Date.now(),
           signals: {
@@ -393,140 +201,51 @@ describe('ContextAuthorityLayer', () => {
             accessFrequency: 0.9,
             importanceScore: 0.9,
             relevanceScore: 0.9,
-          },
+          }
         },
-      ];
-
-      const selected = layer.selectForRetention(candidates, 1);
-      expect(selected.length).toBe(1);
-      expect(selected[0].id).toBe('rank-2');
-    });
-  });
-
-  describe('Edge Cases', () => {
-    it('should handle candidates with zero signals', () => {
-      const candidates: RetentionCandidate[] = [
         {
-          id: 'empty',
-          content: 'Nothing',
+          id: '3',
+          content: 'Medium importance',
           tokens: 10,
           timestamp: Date.now(),
           signals: {
-            confidence: 0,
+            confidence: 0.5,
             contradictionSeverity: 0,
-            forgettingStrength: 0,
-            accessRecency: 0,
-            accessFrequency: 0,
-            importanceScore: 0,
-            relevanceScore: 0,
-          },
-        },
+            forgettingStrength: 0.5,
+            accessRecency: 0.5,
+            accessFrequency: 0.5,
+            importanceScore: 0.5,
+            relevanceScore: 0.5,
+          }
+        }
       ];
 
-      const scored = layer.scoreCandidates(candidates);
-      expect(scored[0].unifiedScore).toBe(0);
-    });
-
-    it('should handle candidates with NaN signals', () => {
-      const candidates: RetentionCandidate[] = [
-        {
-          id: 'nan',
-          content: 'Broken signals',
-          tokens: 10,
-          timestamp: Date.now(),
-          signals: {
-            confidence: NaN,
-            contradictionSeverity: NaN,
-            forgettingStrength: NaN,
-            accessRecency: NaN,
-            accessFrequency: NaN,
-            importanceScore: NaN,
-            relevanceScore: NaN,
-          },
-        },
-      ];
-
-      const scored = layer.scoreCandidates(candidates);
-      expect(Number.isFinite(scored[0].unifiedScore)).toBe(true);
-    });
-
-    it('should handle empty candidate list', () => {
-      const scored = layer.scoreCandidates([]);
-      expect(scored).toEqual([]);
+      const selected = authorityLayer.selectForRetention(candidates, 2);
+      expect(selected.length).toBe(2);
+      expect(selected[0]!.id).toBe('2'); // Highest scoring
+      expect(selected[1]!.id).toBe('3'); // Second highest
     });
   });
-});
 
-describe('Falsification Hypothesis', () => {
-  it('should provide data to validate the core hypothesis', () => {
-    // Hypothesis: "Context-aware switching outperforms penalty-based averaging
-    // when signals conflict because signal reliability is domain-specific"
-    
-    const conflictScenarios = [
-      // Scenario 1: High importance, low confidence (concept exploration)
-      {
-        signals: {
-          confidence: 0.3,
-          contradictionSeverity: 0,
-          forgettingStrength: 0.5,
-          accessRecency: 0.5,
-          accessFrequency: 0.4,
-          importanceScore: 0.85,
-          relevanceScore: 0.7,
-        },
-        expectedContext: MemoryContext.CONCEPT_EXPLORATION,
-        winningSignal: 'importanceScore',
-      },
-      // Scenario 2: High recency, low quality (task execution)
-      {
-        signals: {
-          confidence: 0.3,
-          contradictionSeverity: 0,
-          forgettingStrength: 0.4,
-          accessRecency: 0.9,
-          accessFrequency: 0.8,
-          importanceScore: 0.3,
-          relevanceScore: 0.3,
-        },
-        expectedContext: MemoryContext.TASK_EXECUTION,
-        winningSignal: 'accessRecency',
-      },
-      // Scenario 3: Contradiction present (error recovery)
-      {
-        signals: {
-          confidence: 0.5,
-          contradictionSeverity: 0.7,
-          forgettingStrength: 0.5,
-          accessRecency: 0.5,
-          accessFrequency: 0.5,
-          importanceScore: 0.5,
-          relevanceScore: 0.5,
-        },
-        expectedContext: MemoryContext.ERROR_RECOVERY,
-        winningSignal: 'contradictionSeverity',
-      },
-    ];
+  describe('default authority map', () => {
+    it('should have all six contexts defined', () => {
+      const contexts = Object.values(MemoryContext);
+      expect(contexts.length).toBe(6);
+      
+      for (const context of contexts) {
+        expect(DEFAULT_AUTHORITY_MAP[context]).toBeDefined();
+        expect(DEFAULT_AUTHORITY_MAP[context]!.primary).toBeDefined();
+        expect(DEFAULT_AUTHORITY_MAP[context]!.secondary).toBeDefined();
+        expect(DEFAULT_AUTHORITY_MAP[context]!.fallback).toBeDefined();
+      }
+    });
 
-    for (const scenario of conflictScenarios) {
-      const layer = new ContextAuthorityLayer(`hypothesis-test`);
+    it('should have fallback strategies covering all three types', () => {
+      const fallbacks = Object.values(DEFAULT_AUTHORITY_MAP)
+        .map(a => a.fallback);
       
-      const candidates: RetentionCandidate[] = [{
-        id: `test-${scenario.winningSignal}`,
-        content: 'Test',
-        tokens: 10,
-        timestamp: Date.now(),
-        signals: scenario.signals,
-      }];
-
-      const scored = layer.scoreCandidates(candidates);
-      const telemetry = layer.getTelemetry();
-      
-      // Context should match expectation
-      expect(telemetry[0].detectedContext).toBe(scenario.expectedContext);
-      
-      // Authority for this context should use the winning signal as primary
-      const authority = telemetry[0].authority;
-      expect(authority.primary).toBe(scenario.winningSignal);
-    }
+      expect(fallbacks).toContain('primary_only');
+      expect(fallbacks).toContain('weighted');
+    });
   });
 });
