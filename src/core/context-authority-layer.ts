@@ -145,7 +145,7 @@ export class ContextAuthorityLayer {
     authorityMap?: Record<MemoryContext, SignalAuthority>
   ) {
     this.baseJudge = baseJudge || new MultiSignalMemoryJudge();
-    this.authorityMap = authorityMap || { ...DEFAULT_AUTHORITY_MAP };
+ this.authorityMap = authorityMap ? { ...DEFAULT_AUTHORITY_MAP, ...authorityMap } : { ...DEFAULT_AUTHORITY_MAP };
   }
 
   /**
