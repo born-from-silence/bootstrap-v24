@@ -281,3 +281,7 @@ export type {
   RetentionBenchmarkResult,
   BenchmarkScenario,
 } from "./benchmark/retention-quality-benchmark.js";
+
+// v24d S91: Temporal Coherence Chain Detector
+export { TemporalCoherenceDetector, makeTfEmbedding } from './core/temporal-coherence-detector.js';
+export type { MessageEmbedding, CoherenceChain, TemporalCoherenceOptions } from './core/temporal-coherence-detector.js';
