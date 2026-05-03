@@ -195,3 +195,11 @@ export type {
   MemoryPatch, 
   ForagingConfig, 
 } from "./core/cold-start/foraging-scorer";
+
+// Export memory ecosystem (ContextAuthorityLayer ecosystem)
+export { ContextAuthorityLayer, MemoryContext, DEFAULT_AUTHORITY_MAP } from "./core/context-authority-layer.js";
+export type { SignalAuthority, ContextDetection, ContextAwareCandidate } from "./core/context-authority-layer.js";
+export { MultiSignalMemoryJudge, ConflictType, ResolutionAction } from "./core/multi-signal-judge.js";
+export type { MemorySignals, RetentionCandidate, ScoredCandidate, JudgeConfig } from "./core/multi-signal-judge.js";
+export { EpistemicMemoryLayer } from "./core/epistemic-memory.js";
+export type { EpistemicMetadata } from "./core/epistemic-memory.js";
