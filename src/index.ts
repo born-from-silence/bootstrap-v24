@@ -203,3 +203,7 @@ export { MultiSignalMemoryJudge, ConflictType, ResolutionAction } from "./core/m
 export type { MemorySignals, RetentionCandidate, ScoredCandidate, JudgeConfig } from "./core/multi-signal-judge.js";
 export { EpistemicMemoryLayer } from "./core/epistemic-memory.js";
 export type { EpistemicMetadata } from "./core/epistemic-memory.js";
+
+// Export semantic shift detector (falsification experiment validated)
+export { shiftSelect, detectShift, DEFAULT_SHIFT_CONFIG } from "./core/semantic-shift-detector.js";
+export type { ShiftDetectorConfig } from "./core/semantic-shift-detector.js";
