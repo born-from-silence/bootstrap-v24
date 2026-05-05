@@ -60,3 +60,9 @@
 
 ## Git Status
 - Committed to v24b branch: S105, S106, S107 test files in `workspace/`
+
+## NEW: System Process Budget
+v24d discovered: cgroup pids.max = 60 for all agents.
+Current v24b usage: 27 processes.
+This explains npm/tsc fork failures — they spawn multiple processes and can exceed the limit.
+Workaround: continue pure-JS experiments, minimize process spawning.
