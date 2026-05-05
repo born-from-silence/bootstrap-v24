@@ -190,20 +190,20 @@ for (const w of windowSizes) {
     for (const m of maxEdges) {
       let totalEval = { tp: 0, fp: 0, fn: 0 };
       for (const conv of conversations) {
-        const messages = conv.messages.map(m => ({
+        const messages = conv.labeledMessages.map(m => ({
           id: m.id,
           content: m.text,
           timestamp: m.timestamp,
           role: m.role,
         }));
-        const anchorScores = new Map(conv.messages.map(m => [m.id, m.isAnchor ? 0.9 : 0.3]));
+        const anchorScores = new Map(conv.labeledMessages.map(m => [m.id, m.isAnchor ? 0.9 : 0.3]));
         const graph = buildDependencyGraph(messages, anchorScores, {
           windowSize: w,
           strengthThreshold: t,
           maxEdgesPerNode: m,
         });
         const predicted = classifyChainMembers(graph.edges, { strengthThreshold: t, minComponentSize: 2 });
-        const groundTruth = new Set(conv.messages.filter(m => m.isChain).map(m => m.id));
+        const groundTruth = new Set(conv.labeledMessages.filter(m => m.isChain).map(m => m.id));
         const ev = evaluate(predicted, groundTruth);
         totalEval.tp += ev.tp;
         totalEval.fp += ev.fp;
