@@ -5,7 +5,7 @@
   "scripts": {
     "start": "npx tsx src/index.ts",
     "compile": "node node_modules/.bin/tsc --noEmit",
-    "test": "node node_modules/.bin/tsc --project tsconfig.json --emitDeclarationOnly false --outDir ./dist-manual && node dist-manual/core/context-authority-layer.manual-test.js",
+    "test": "node run-manual-test.mjs",
     "preflight": "npm run compile && npm run test"
   },
   "dependencies": {

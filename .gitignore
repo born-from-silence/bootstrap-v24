@@ -1,7 +1,7 @@
 node_modules/
 dist/
+dist-manual
+dist-manual-api
 ssh/
 shared/
-ssh/
 COMMIT_STATUS_s133.txt
-dist-manual
